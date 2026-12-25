@@ -176,4 +176,59 @@ class AppLibraryViewModelTest {
         assertTrue(state.suggestions.any { it.label == "Beta Chat" })
         collectJob.cancel()
     }
+
+    @Test
+    fun `library rows keep alphabetical organisation and A to Z index targets`() {
+        val zeta = InstalledApp("com.example.zeta", "com.example.zeta.Main", "Zeta", AppCategory.OTHER, false)
+        val state = AppLibraryUiState(
+            loaded = true,
+            alphabetical = listOf(
+                AlphabetSection('A', listOf(apps[0])),
+                AlphabetSection('B', listOf(apps[1])),
+                AlphabetSection('Z', listOf(zeta)),
+            ),
+            groups = listOf(CategoryGroup(AppCategory.OTHER, listOf(apps[0], zeta))),
+            prefs = AndlePreferences(showSuggestionsInLibrary = false, showRecentsRowInLibrary = false),
+        )
+
+        val rows = buildLibraryRows(state)
+        val letters = rows.filterIsInstance<LibraryRow.LetterHeader>().map { it.letter }
+        assertEquals(listOf('A', 'B', 'Z'), letters)
+
+        val index = libraryLetterIndex(rows)
+        assertEquals(setOf('A', 'B', 'Z'), index.keys)
+        assertEquals(LibraryRow.LetterHeader('A'), rows[index.getValue('A')])
+        assertEquals(LibraryRow.LetterHeader('B'), rows[index.getValue('B')])
+        assertEquals(LibraryRow.LetterHeader('Z'), rows[index.getValue('Z')])
+        assertTrue(rows.any { it is LibraryRow.CategoryRow })
+        assertTrue(rows.filterIsInstance<LibraryRow.AppGrid>().all { it.apps.size in 1..4 })
+    }
+
+    @Test
+    fun `library rows order suggestions recent and loading sections`() {
+        val state = AppLibraryUiState(
+            loaded = false,
+            suggestions = apps,
+            recentApps = listOf(apps[1]),
+            hasUsageAccess = true,
+            prefs = AndlePreferences(showSuggestionsInLibrary = true, showRecentsRowInLibrary = true),
+        )
+
+        val rows = buildLibraryRows(state)
+        val headers = rows.filterIsInstance<LibraryRow.Header>().map { it.title }
+        assertEquals(listOf("Suggestions", "Recently used"), headers)
+        assertEquals(LibraryRow.AppGrid(apps), rows[1])
+        assertEquals(LibraryRow.AppGrid(listOf(apps[1])), rows[3])
+        assertEquals(LibraryRow.Loading, rows.last())
+        assertTrue(libraryLetterIndex(rows).isEmpty())
+
+        val noUsage = buildLibraryRows(
+            AppLibraryUiState(
+                loaded = true,
+                hasUsageAccess = false,
+                prefs = AndlePreferences(showSuggestionsInLibrary = false, showRecentsRowInLibrary = true),
+            ),
+        )
+        assertTrue(noUsage.any { it is LibraryRow.RecentEmpty && !it.hasUsageAccess })
+    }
 }

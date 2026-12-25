@@ -279,6 +279,12 @@ class SettingsViewModel @Inject constructor(
     fun setRecentsMaxCount(value: Int) = launchPref { preferencesRepository.setRecentsMaxCount(value) }
     fun setSearchMatchesPackages(value: Boolean) = launchPref { preferencesRepository.setSearchMatchesPackages(value) }
 
+    // Dynamic Port
+    fun setDynamicPortEnabled(value: Boolean) = launchPref { preferencesRepository.setDynamicPortEnabled(value) }
+    fun setDynamicPortNotificationPeek(value: Boolean) = launchPref {
+        preferencesRepository.setDynamicPortNotificationPeek(value)
+    }
+
     fun clearLocalUsage() {
         usageStatsRepository.clearLocalUsage()
         _message.value = "Andle cleared its in-memory usage cache. Andle never stores or uploads usage history."

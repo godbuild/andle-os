@@ -67,7 +67,7 @@ import com.andle.core.designsystem.components.IconTile
 import com.andle.core.designsystem.theme.AndlePalettes
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.feature.settings.HomeGridPreviewCard
-import com.andle.feature.settings.NavigationPreviewCard
+import com.andle.feature.settings.GesturesCard
 import com.andle.feature.settings.ThemePreviewCard
 import kotlin.math.roundToInt
 
@@ -435,22 +435,13 @@ private fun PermissionStep(
 
 @Composable
 private fun NavigationStep(state: SetupUiState, viewModel: SetupViewModel) {
-    val threeButton = state.prefs.navigationMode == "THREE_BUTTON"
     StepTitle(
-        title = "Choose your navigation style",
-        subtitle = "Both options keep Android's system navigation intact outside the launcher.",
+        title = "How you get around",
+        subtitle = "Android keeps its own navigation. These are the swipes that work on Andle's Home screen.",
     )
-    NavigationPreviewCard(threeButton = threeButton, modifier = Modifier.fillMaxWidth())
-    AndleCard {
-        AndleChoiceField(
-            title = "Navigation",
-            options = listOf("Andle gestures", "Andle three-button"),
-            selectedIndex = if (threeButton) 1 else 0,
-            onSelect = { viewModel.setNavigationMode(if (it == 0) "GESTURES" else "THREE_BUTTON") },
-        )
-    }
+    GesturesCard(modifier = Modifier.fillMaxWidth())
     AndleInfoNote(
-        text = "Gestures: Android's own gesture navigation stays active (swipe up for Home, swipe up and hold for Recents, edge swipe to go Back).\n\nThree-button: Andle draws its own Back, Home and Recents bar on the Home screen, with original shapes. Android doesn't let a third-party launcher replace the system navigation bar or system Recents, so Andle doesn't claim to.",
+        text = "Andle has no Back, Home or Recents buttons of its own and no separate Recents screen: Android's system navigation handles all of that. Swipe up on Home for the App Library, swipe down on the left half for the Notification Centre and on the right half for the Control Centre.",
     )
 }
 
@@ -639,7 +630,7 @@ private fun CompletionStep(state: SetupUiState) {
         )
         SummaryRow(
             label = "Navigation",
-            value = if (state.prefs.navigationMode == "THREE_BUTTON") "Andle three-button" else "Andle gestures",
+            value = "Android system navigation",
             ok = true,
         )
         SummaryRow(

@@ -11,15 +11,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -39,12 +46,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -64,6 +76,7 @@ import com.andle.core.designsystem.components.AndleSectionHeader
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.platform.apps.AppRepository
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppLibraryScreen(
@@ -92,8 +105,15 @@ fun AppLibraryScreen(
         }
     }
 
+    // The search field lives at the bottom of the screen (the placement used by phones such as
+    // the TECNO CAMON 50 Pro). imePadding keeps it directly above the keyboard.
     Surface(modifier = modifier.fillMaxSize(), color = scheme.background) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding(),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -107,34 +127,56 @@ fun AppLibraryScreen(
                     containerColor = scheme.surfaceContainerHigh,
                     iconTint = scheme.onSurface,
                 )
-                Spacer(Modifier.width(10.dp))
-                LibrarySearchField(
-                    query = state.query,
-                    onQueryChange = viewModel::setQuery,
-                    modifier = Modifier.weight(1f),
-                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = state.selectedCategory?.displayName ?: "App Library",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = scheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when {
+                            state.query.isNotBlank() -> "${state.searchResults.size} results for \"${state.query.trim()}\""
+                            state.selectedCategory != null -> "${state.categoryApps.size} apps"
+                            else -> "${state.alphabetical.sumOf { it.apps.size }} apps · sorted A–Z"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             message?.let { text ->
                 AndleInfoNote(text = text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
-            when {
-                state.query.isNotBlank() -> SearchResultsList(
-                    results = state.searchResults,
-                    viewModel = viewModel,
-                    iconPackKey = state.prefs.iconPackPackage,
-                    onLongPress = { actionApp = it },
-                )
-                state.selectedCategory != null -> CategoryDetailList(
-                    state = state,
-                    viewModel = viewModel,
-                    onLongPress = { actionApp = it },
-                )
-                else -> LibraryHomeList(
-                    state = state,
-                    viewModel = viewModel,
-                    onLongPress = { actionApp = it },
-                )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    state.query.isNotBlank() -> SearchResultsList(
+                        results = state.searchResults,
+                        viewModel = viewModel,
+                        iconPackKey = state.prefs.iconPackPackage,
+                        onLongPress = { actionApp = it },
+                    )
+                    state.selectedCategory != null -> CategoryDetailList(
+                        state = state,
+                        viewModel = viewModel,
+                        onLongPress = { actionApp = it },
+                    )
+                    else -> LibraryHomeContent(
+                        state = state,
+                        viewModel = viewModel,
+                        onLongPress = { actionApp = it },
+                    )
+                }
             }
+            BottomSearchBar(
+                query = state.query,
+                onQueryChange = viewModel::setQuery,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+            )
         }
     }
 
@@ -145,6 +187,29 @@ fun AppLibraryScreen(
             hasCorrection = state.corrections.containsKey(app.packageName),
             viewModel = viewModel,
             onDismiss = { actionApp = null },
+        )
+    }
+}
+
+@Composable
+private fun BottomSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .background(scheme.background)
+            .padding(horizontal = 16.dp)
+            .padding(top = 8.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AndleDivider()
+        LibrarySearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -206,43 +271,49 @@ private fun LibrarySearchField(
 }
 
 @Composable
-private fun LibraryHomeList(
+private fun LibraryHomeContent(
     state: AppLibraryUiState,
     viewModel: AppLibraryViewModel,
     onLongPress: (InstalledApp) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val iconPack = state.prefs.iconPackPackage
-    val gridModifier = Modifier.fillMaxSize()
+    val rows = remember(state) { buildLibraryRows(state) }
+    val letterMap = remember(rows) { libraryLetterIndex(rows) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
-    LazyColumn(
-        modifier = gridModifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (state.prefs.showSuggestionsInLibrary && state.suggestions.isNotEmpty()) {
-            item { AndleSectionHeader(title = "Suggestions", subtitle = "Local picks based on your usage and the time of day") }
-            item {
-                AppGridRow(state.suggestions.take(4), viewModel.appRepository, iconPack, viewModel::launch, onLongPress)
-            }
-        }
-        if (state.prefs.showRecentsRowInLibrary) {
-            item { AndleSectionHeader(title = "Recently used") }
-            if (state.recentApps.isNotEmpty()) {
-                item {
-                    AppGridRow(state.recentApps.take(4), viewModel.appRepository, iconPack, viewModel::launch, onLongPress)
-                }
-            } else {
-                item {
-                    AndleCard(containerColor = scheme.surfaceContainerLow) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = if (letterMap.isNotEmpty()) 32.dp else 16.dp,
+                top = 8.dp,
+                bottom = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            itemsIndexed(rows, key = { index, _ -> "library-row-$index" }) { _, row ->
+                when (row) {
+                    is LibraryRow.Header -> AndleSectionHeader(title = row.title, subtitle = row.subtitle)
+                    is LibraryRow.AppGrid -> AppGridRow(
+                        apps = row.apps,
+                        appRepository = viewModel.appRepository,
+                        iconPackKey = iconPack,
+                        onAppClick = viewModel::launch,
+                        onAppLongClick = onLongPress,
+                    )
+                    is LibraryRow.RecentEmpty -> AndleCard(containerColor = scheme.surfaceContainerLow) {
                         Text(
-                            text = if (state.hasUsageAccess) "No recent apps yet" else "Usage access is off",
+                            text = if (row.hasUsageAccess) "No recent apps yet" else "Usage access is off",
                             style = MaterialTheme.typography.titleMedium,
                             color = scheme.onSurface,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (state.hasUsageAccess) {
+                            text = if (row.hasUsageAccess) {
                                 "Apps you open will show up here."
                             } else {
                                 "Andle can show recently used and suggested apps after you allow usage access in Android settings. Nothing is uploaded or stored."
@@ -250,7 +321,7 @@ private fun LibraryHomeList(
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
-                        if (!state.hasUsageAccess) {
+                        if (!row.hasUsageAccess) {
                             Spacer(Modifier.height(10.dp))
                             AndlePillButton(
                                 text = "Allow usage access",
@@ -259,58 +330,83 @@ private fun LibraryHomeList(
                             )
                         }
                     }
-                }
-            }
-        }
-        if (state.groups.isNotEmpty()) {
-            item {
-                AndleSectionHeader(
-                    title = "Categories",
-                    subtitle = "Grouped on this device. Long-press any app to correct its category.",
-                )
-            }
-            items(state.groups.chunked(2)) { rowGroups ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rowGroups.forEach { group ->
-                        CategoryCard(
-                            group = group,
-                            iconPackKey = iconPack,
-                            appRepository = viewModel.appRepository,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.selectCategory(group.category) },
-                        )
+                    is LibraryRow.CategoryRow -> Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        row.groups.forEach { group ->
+                            CategoryCard(
+                                group = group,
+                                iconPackKey = iconPack,
+                                appRepository = viewModel.appRepository,
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.selectCategory(group.category) },
+                            )
+                        }
+                        if (row.groups.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    if (rowGroups.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-        if (state.alphabetical.isNotEmpty()) {
-            item { AndleSectionHeader(title = "All apps", subtitle = "${state.alphabetical.sumOf { it.apps.size }} apps installed") }
-            state.alphabetical.forEach { section ->
-                item(key = "letter-${section.letter}") {
-                    Text(
-                        text = section.letter.toString(),
+                    is LibraryRow.LetterHeader -> Text(
+                        text = row.letter.toString(),
                         style = MaterialTheme.typography.titleMedium,
                         color = scheme.primary,
                         modifier = Modifier.padding(top = 6.dp),
                     )
-                }
-                items(section.apps.chunked(4)) { rowApps ->
-                    AppGridRow(rowApps, viewModel.appRepository, iconPack, viewModel::launch, onLongPress)
+                    LibraryRow.Loading -> Text(
+                        text = "Loading installed apps…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
                 }
             }
         }
-        if (!state.loaded) {
-            item {
+
+        if (letterMap.isNotEmpty()) {
+            AlphabetRail(
+                letters = letterMap.keys.toList(),
+                onSelect = { letter ->
+                    val target = letterMap[letter] ?: return@AlphabetRail
+                    scope.launch { listState.animateScrollToItem(target) }
+                },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 2.dp),
+            )
+        }
+    }
+}
+
+/** Right-edge A–Z index that jumps the list to a letter. */
+@Composable
+private fun AlphabetRail(
+    letters: List<Char>,
+    onSelect: (Char) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .heightIn(max = 420.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerHigh.copy(alpha = 0.9f))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 3.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        letters.forEach { letter ->
+            Box(
+                modifier = Modifier
+                    .size(width = 22.dp, height = 19.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Jump to $letter") { onSelect(letter) }
+                    .semantics { contentDescription = "Jump to $letter" },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = "Loading installed apps…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 24.dp),
+                    text = letter.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = scheme.primary,
                 )
             }
         }
-        item { Spacer(Modifier.height(28.dp)) }
     }
 }
 

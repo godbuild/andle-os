@@ -2,19 +2,32 @@ package com.andle.platform.model
 
 import android.app.PendingIntent
 import com.andle.core.common.model.DockSide
-import com.andle.core.common.notifications.GroupableNotification
+import com.andle.core.common.notifications.ClearableNotification
 
 data class SystemStatus(
     val timeMillis: Long = System.currentTimeMillis(),
     val batteryLevel: Int = 100,
     val isCharging: Boolean = false,
+    /** True while the charger is connected (AC, USB, wireless or dock). */
+    val plugged: Boolean = false,
+    val powerSaveMode: Boolean = false,
     val wifiConnected: Boolean = false,
     val airplaneMode: Boolean = false,
     val bluetoothEnabled: Boolean = false,
     val mobileSignalLevel: Int? = null,
     val brightness: Int = 128,
     val autoRotate: Boolean = false,
-)
+    val volumeLevel: Int = 0,
+    val volumeMax: Int = 15,
+    /** True when the media stream is muted or at zero. */
+    val muted: Boolean = true,
+) {
+    val lowBattery: Boolean get() = batteryLevel <= LOW_BATTERY_THRESHOLD && !isCharging
+
+    companion object {
+        const val LOW_BATTERY_THRESHOLD = 15
+    }
+}
 
 enum class WeatherKind { CLEAR, PARTLY_CLOUDY, CLOUDY, RAIN, SNOW, STORM, FOG, UNKNOWN }
 
@@ -41,19 +54,21 @@ data class NotificationAction(
 data class AndleNotification(
     override val key: String,
     val id: Int,
-    val packageName: String,
+    override val packageName: String,
     val appLabel: String,
     val title: String,
     val text: String,
     val bigText: String?,
     override val timestamp: Long,
     val isOngoing: Boolean,
-    val isClearable: Boolean,
+    override val isClearable: Boolean,
     override val groupKey: String?,
     override val isGroupSummary: Boolean,
     val isMediaStyle: Boolean,
     val actions: List<NotificationAction>,
-) : GroupableNotification
+    val category: String? = null,
+    val contentIntent: PendingIntent? = null,
+) : ClearableNotification
 
 data class SideDockConfig(
     val enabled: Boolean = false,

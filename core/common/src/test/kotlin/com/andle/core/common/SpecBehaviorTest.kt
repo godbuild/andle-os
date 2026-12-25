@@ -9,18 +9,26 @@ import com.andle.core.common.backup.BackupJson
 import com.andle.core.common.backup.BackupPage
 import com.andle.core.common.backup.BackupPreferences
 import com.andle.core.common.backup.BackupTheme
+import com.andle.core.common.dynamicport.CountdownState
+import com.andle.core.common.dynamicport.DynamicPortPlanner
+import com.andle.core.common.dynamicport.PortEvent
+import com.andle.core.common.dynamicport.PortEventType
+import com.andle.core.common.dynamicport.PortSize
+import com.andle.core.common.dynamicport.StopwatchState
 import com.andle.core.common.gestures.BackAction
 import com.andle.core.common.gestures.GestureContext
 import com.andle.core.common.gestures.HomeGesture
 import com.andle.core.common.gestures.HomeGestureInterpreter
 import com.andle.core.common.layout.GridMath
 import com.andle.core.common.layout.HomeLayoutOps
-import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.HomeItem
 import com.andle.core.common.model.HomeItemType
 import com.andle.core.common.model.HomePage
 import com.andle.core.common.model.HomePageItems
+import com.andle.core.common.notifications.ClearableNotification
 import com.andle.core.common.notifications.GroupableNotification
+import com.andle.core.common.notifications.NotificationClearPlan
+import com.andle.core.common.notifications.NotificationDismissGuard
 import com.andle.core.common.notifications.NotificationGrouper
 import com.andle.core.common.setup.SetupStep
 import com.andle.core.common.setup.SetupSteps
@@ -213,93 +221,87 @@ class HomeGestureInterpreterTest {
     private val root = GestureContext()
 
     @Test
-    fun `quick swipe up on the home page opens the app library`() {
+    fun `swipe up on the home page opens the app library`() {
         assertEquals(
             HomeGesture.OPEN_APP_LIBRARY,
-            HomeGestureInterpreter.onSwipeUp(root, distanceDp = 80f, heldForMillis = 90),
+            HomeGestureInterpreter.onSwipeUp(root, distanceDp = 80f),
         )
     }
 
     @Test
     fun `small swipes do nothing`() {
-        assertEquals(HomeGesture.NONE, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 20f, heldForMillis = 500))
+        assertEquals(HomeGesture.NONE, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 20f))
     }
 
     @Test
-    fun `swipe up and hold opens recents`() {
-        assertEquals(
-            HomeGesture.OPEN_RECENTS,
-            HomeGestureInterpreter.onSwipeUp(root, distanceDp = 90f, heldForMillis = HomeGestureInterpreter.HOLD_MILLIS + 10),
-        )
+    fun `a long swipe up has no recents behaviour because recents was removed`() {
+        assertEquals(HomeGesture.OPEN_APP_LIBRARY, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 400f))
+        assertFalse(HomeGesture.entries.any { it.name.contains("RECENTS") })
+        assertFalse(BackAction.entries.any { it.name.contains("RECENTS") })
     }
 
     @Test
     fun `swipe up returns home when a page folder or edit mode is open`() {
         assertEquals(
             HomeGesture.GO_HOME,
-            HomeGestureInterpreter.onSwipeUp(root.copy(currentPage = 2), 80f, 90),
+            HomeGestureInterpreter.onSwipeUp(root.copy(currentPage = 2), 80f),
         )
         assertEquals(
             HomeGesture.GO_HOME,
-            HomeGestureInterpreter.onSwipeUp(root.copy(editMode = true), 80f, 90),
+            HomeGestureInterpreter.onSwipeUp(root.copy(editMode = true), 80f),
         )
         assertEquals(
             HomeGesture.GO_HOME,
-            HomeGestureInterpreter.onSwipeUp(root.copy(folderOpen = true), 80f, 90),
+            HomeGestureInterpreter.onSwipeUp(root.copy(folderOpen = true), 80f),
         )
     }
 
     @Test
-    fun `swipe up closes the panel instead of opening recents`() {
+    fun `swipe up closes the panel`() {
         assertEquals(
             HomeGesture.GO_HOME,
-            HomeGestureInterpreter.onSwipeUp(root.copy(panelOpen = true), 80f, 900),
+            HomeGestureInterpreter.onSwipeUp(root.copy(panelOpen = true), 80f),
         )
     }
 
     @Test
-    fun `pull down opens the panel only from the top zone`() {
+    fun `pull down from the top zone opens the notification or control centre by half`() {
         assertEquals(
-            HomeGesture.OPEN_PANEL,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 70f),
+            HomeGesture.OPEN_NOTIFICATION_CENTRE,
+            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 70f, fromRightHalf = false),
+        )
+        assertEquals(
+            HomeGesture.OPEN_CONTROL_CENTRE,
+            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 70f, fromRightHalf = true),
         )
         assertEquals(
             HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 300f, distanceDp = 70f),
+            HomeGestureInterpreter.onSwipeDown(root, startYDp = 300f, distanceDp = 70f, fromRightHalf = true),
         )
         assertEquals(
             HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 10f),
+            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 10f, fromRightHalf = false),
         )
         assertEquals(
             HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root.copy(folderOpen = true), startYDp = 60f, distanceDp = 70f),
+            HomeGestureInterpreter.onSwipeDown(root.copy(folderOpen = true), startYDp = 60f, distanceDp = 70f, fromRightHalf = false),
+        )
+        assertEquals(
+            HomeGesture.NONE,
+            HomeGestureInterpreter.onSwipeDown(root.copy(panelOpen = true), startYDp = 60f, distanceDp = 70f, fromRightHalf = true),
         )
     }
 
     @Test
-    fun `edge swipe from either side triggers back`() {
-        assertEquals(HomeGesture.BACK, HomeGestureInterpreter.onEdgeSwipe(root, fromLeftEdge = true, inwardDistanceDp = 60f))
-        assertEquals(HomeGesture.BACK, HomeGestureInterpreter.onEdgeSwipe(root, fromLeftEdge = false, inwardDistanceDp = 60f))
-        assertEquals(HomeGesture.NONE, HomeGestureInterpreter.onEdgeSwipe(root, fromLeftEdge = true, inwardDistanceDp = 12f))
-    }
-
-    @Test
-    fun `edge swipe skips the edge used by the side dock`() {
-        val dockRight = root.copy(sideDockEnabled = true, sideDockSide = DockSide.RIGHT)
-        assertEquals(HomeGesture.NONE, HomeGestureInterpreter.onEdgeSwipe(dockRight, fromLeftEdge = false, inwardDistanceDp = 80f))
-        assertEquals(HomeGesture.BACK, HomeGestureInterpreter.onEdgeSwipe(dockRight, fromLeftEdge = true, inwardDistanceDp = 80f))
-
-        val dockLeft = root.copy(sideDockEnabled = true, sideDockSide = DockSide.LEFT)
-        assertEquals(HomeGesture.NONE, HomeGestureInterpreter.onEdgeSwipe(dockLeft, fromLeftEdge = true, inwardDistanceDp = 80f))
-        assertEquals(HomeGesture.BACK, HomeGestureInterpreter.onEdgeSwipe(dockLeft, fromLeftEdge = false, inwardDistanceDp = 80f))
+    fun `Andle does not define its own edge back gesture because Android owns Back`() {
+        assertFalse(HomeGesture.entries.any { it.name == "BACK" })
+        assertEquals(listOf("NONE", "OPEN_NOTIFICATION_CENTRE", "OPEN_CONTROL_CENTRE", "GO_HOME", "OPEN_APP_LIBRARY"), HomeGesture.entries.map { it.name })
     }
 
     @Test
     fun `back closes the topmost layer first`() {
         assertEquals(BackAction.NONE, HomeGestureInterpreter.backAction(root))
-        assertEquals(BackAction.CLOSE_PANEL, HomeGestureInterpreter.backAction(root.copy(panelOpen = true, recentsOpen = true)))
-        assertEquals(BackAction.CLOSE_RECENTS, HomeGestureInterpreter.backAction(root.copy(recentsOpen = true, folderOpen = true)))
+        assertEquals(BackAction.CLOSE_PANEL, HomeGestureInterpreter.backAction(root.copy(panelOpen = true, folderOpen = true)))
         assertEquals(BackAction.CLOSE_FOLDER, HomeGestureInterpreter.backAction(root.copy(folderOpen = true, editMode = true)))
         assertEquals(BackAction.EXIT_EDIT, HomeGestureInterpreter.backAction(root.copy(editMode = true, currentPage = 2)))
         assertEquals(BackAction.GO_HOME_PAGE, HomeGestureInterpreter.backAction(root.copy(currentPage = 2)))
@@ -308,25 +310,28 @@ class HomeGestureInterpreterTest {
 
 private data class TestNotification(
     override val key: String,
+    override val packageName: String = "com.example.chat",
     override val groupKey: String?,
     override val isGroupSummary: Boolean = false,
     override val timestamp: Long,
-) : GroupableNotification
+    override val isClearable: Boolean = true,
+) : ClearableNotification
 
 class NotificationGrouperTest {
 
     @Test
-    fun `grouped notifications collapse per group newest first`() {
+    fun `notifications are grouped by application newest first`() {
         val list = listOf(
-            TestNotification("a1", groupKey = "chat", timestamp = 10),
-            TestNotification("b1", groupKey = "mail", timestamp = 30),
-            TestNotification("chat-summary", groupKey = "chat", isGroupSummary = true, timestamp = 40),
-            TestNotification("a2", groupKey = "chat", timestamp = 50),
+            TestNotification("a1", packageName = "com.chat", groupKey = "chat", timestamp = 10),
+            TestNotification("b1", packageName = "com.mail", groupKey = "mail", timestamp = 30),
+            TestNotification("chat-summary", packageName = "com.chat", groupKey = "chat", isGroupSummary = true, timestamp = 40),
+            TestNotification("a2", packageName = "com.chat", groupKey = "chat-2", timestamp = 50),
         )
         val groups = NotificationGrouper.group(list, grouping = true)
         assertEquals(2, groups.size)
         assertEquals(listOf("a2", "a1"), groups.first().map { it.key })
         assertEquals(listOf("b1"), groups.last().map { it.key })
+        assertTrue(NotificationGrouper.group(list, grouping = true).first().all { it.packageName == "com.chat" })
     }
 
     @Test
@@ -345,6 +350,141 @@ class NotificationGrouperTest {
         val list = listOf(TestNotification("summary", groupKey = "chat", isGroupSummary = true, timestamp = 5))
         val groups = NotificationGrouper.group(list, grouping = true)
         assertEquals(listOf("summary"), groups.single().map { it.key })
+    }
+}
+
+class NotificationDismissSyncTest {
+
+    private val items = listOf(
+        TestNotification("chat:1", packageName = "com.chat", groupKey = "chat", timestamp = 10),
+        TestNotification("chat:2", packageName = "com.chat", groupKey = "chat", timestamp = 20),
+        TestNotification("chat:summary", packageName = "com.chat", groupKey = "chat", isGroupSummary = true, timestamp = 25),
+        TestNotification("music:ongoing", packageName = "com.music", groupKey = null, timestamp = 30, isClearable = false),
+    )
+
+    @Test
+    fun `dismissing one child keeps the group summary while other children remain`() {
+        assertEquals(setOf("chat:1"), NotificationClearPlan.dismissKeys(items, "chat:1"))
+    }
+
+    @Test
+    fun `dismissing the last child also removes the now empty summary`() {
+        // chat:1 is already gone, so chat:2 is the last child of the group.
+        val remaining = listOf(items[1], items[2], items[3])
+        assertEquals(setOf("chat:2", "chat:summary"), NotificationClearPlan.dismissKeys(remaining, "chat:2"))
+    }
+
+    @Test
+    fun `dismissing a summary cancels every clearable child`() {
+        assertEquals(
+            setOf("chat:1", "chat:2", "chat:summary"),
+            NotificationClearPlan.dismissKeys(items, "chat:summary"),
+        )
+    }
+
+    @Test
+    fun `ongoing notifications are never dismissed`() {
+        assertTrue(NotificationClearPlan.dismissKeys(items, "music:ongoing").isEmpty())
+        assertEquals(setOf("chat:1", "chat:2", "chat:summary"), NotificationClearPlan.clearAllKeys(items))
+    }
+
+    @Test
+    fun `a dismissed notification stays hidden until its app posts it again`() {
+        val guard = NotificationDismissGuard()
+        guard.rememberDismissed(setOf("mail:7"), mapOf("mail:7" to 1_000L))
+
+        // A stale activeNotifications snapshot still contains the same posting.
+        assertTrue(guard.isSuppressed("mail:7", 1_000L))
+        assertFalse(guard.isSuppressed("mail:7", 2_000L))
+
+        // Reposting clears the dismissal; the fresh notification is shown.
+        guard.onPosted("mail:7", 2_000L)
+        assertFalse(guard.isSuppressed("mail:7", 2_000L))
+        assertFalse(guard.isSuppressed("other:1", 1_000L))
+    }
+}
+
+class DynamicPortPlannerTest {
+
+    private fun event(
+        id: String,
+        type: PortEventType,
+        timestamp: Long = 0L,
+        expiresAt: Long = 0L,
+        title: String = id,
+        subtitle: String = "",
+        progress: Float? = null,
+    ) = PortEvent(id = id, type = type, title = title, subtitle = subtitle, timestamp = timestamp, expiresAt = expiresAt, progress = progress)
+
+    @Test
+    fun `the highest priority live event owns the compact pill`() {
+        val events = listOf(
+            event("charge", PortEventType.CHARGING, timestamp = 900),
+            event("maps", PortEventType.NAVIGATION, timestamp = 10),
+            event("media", PortEventType.MEDIA, timestamp = 500),
+            event("call", PortEventType.CALL, timestamp = 100),
+        )
+        assertEquals("call", DynamicPortPlanner.primary(events)?.id)
+        assertEquals(3, DynamicPortPlanner.secondaryCount(events))
+        assertEquals(listOf("call", "maps", "media", "charge"), DynamicPortPlanner.prioritised(events).map { it.id })
+    }
+
+    @Test
+    fun `newest event wins inside the same priority`() {
+        val events = listOf(
+            event("old-timer", PortEventType.TIMER, timestamp = 10),
+            event("new-timer", PortEventType.TIMER, timestamp = 50),
+        )
+        assertEquals("new-timer", DynamicPortPlanner.primary(events)?.id)
+    }
+
+    @Test
+    fun `transient events expire while persistent ones stay`() {
+        val now = 10_000L
+        val events = listOf(
+            event("timer", PortEventType.TIMER),
+            event("notification", PortEventType.NOTIFICATION, expiresAt = now - 1),
+            event("unlock", PortEventType.UNLOCK, expiresAt = now + 1_000),
+        )
+        assertEquals(listOf("timer", "unlock"), DynamicPortPlanner.prioritised(DynamicPortPlanner.active(events, now)).map { it.id })
+        assertTrue(DynamicPortPlanner.isPeeking(events, now))
+        assertFalse(DynamicPortPlanner.isPeeking(events, now + 2_000))
+    }
+
+    @Test
+    fun `port size moves between idle compact and expanded`() {
+        val events = listOf(event("media", PortEventType.MEDIA))
+        assertEquals(PortSize.IDLE, DynamicPortPlanner.size(emptyList(), expanded = true, now = 0))
+        assertEquals(PortSize.COMPACT, DynamicPortPlanner.size(events, expanded = false, now = 0))
+        assertEquals(PortSize.EXPANDED, DynamicPortPlanner.size(events, expanded = true, now = 0))
+        assertEquals(PortSize.IDLE, DynamicPortPlanner.size(emptyList(), expanded = false, now = 0))
+    }
+
+    @Test
+    fun `durations and progress are formatted for the pill`() {
+        assertEquals("00:00", DynamicPortPlanner.formatDuration(0))
+        assertEquals("01:05", DynamicPortPlanner.formatDuration(65_000))
+        assertEquals("1:01:01", DynamicPortPlanner.formatDuration(3_661_000))
+        assertEquals(0.5f, DynamicPortPlanner.timerProgress(remainingMillis = 30_000, totalMillis = 60_000), 0.001f)
+        assertEquals(1f, DynamicPortPlanner.timerProgress(remainingMillis = 0, totalMillis = 60_000), 0.001f)
+        assertEquals(0f, DynamicPortPlanner.timerProgress(remainingMillis = 10, totalMillis = 0), 0.001f)
+        assertEquals("42%", DynamicPortPlanner.percent(42))
+        assertEquals("100%", DynamicPortPlanner.percent(140))
+    }
+
+    @Test
+    fun `stopwatch and countdown are driven by the monotonic clock`() {
+        val running = StopwatchState(running = true, accumulatedMillis = 1_000, startedAtElapsed = 5_000)
+        assertEquals(3_000, running.elapsed(nowElapsed = 7_000))
+        assertEquals(3_000, running.elapsed(nowElapsed = 7_000))
+        assertEquals(1_000, running.copy(running = false).elapsed(nowElapsed = 7_000))
+
+        val countdown = CountdownState(totalMillis = 60_000, remainingAtPause = 60_000, running = true, startedAtElapsed = 1_000)
+        assertEquals(50_000, countdown.remaining(nowElapsed = 11_000))
+        assertEquals(0, countdown.remaining(nowElapsed = 200_000))
+        // Paused state reports the saved remaining time, which the repository updates on pause.
+        assertEquals(60_000, countdown.copy(running = false).remaining(nowElapsed = 99_999))
+        assertEquals(0, countdown.copy(finished = true).remaining(nowElapsed = 2_000))
     }
 }
 

@@ -1,12 +1,13 @@
 package com.andle.platform.sidedock
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.view.KeyEvent
+import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.ui.graphics.ImageBitmap
@@ -57,6 +58,7 @@ internal class SideDockHandleView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
         val heightPx = min(pillHeight, height - 8f * density).coerceAtLeast(24f * density)
         val widthPx = min(pillWidth, width.toFloat())
         val left = if (side == DockSide.RIGHT) width - widthPx else 0f
@@ -76,7 +78,7 @@ internal class SideDockHandleView(
 internal class SideDockPanelView(
     context: Context,
     config: SideDockConfig,
-    private val icons: List<ImageBitmap?>,
+    icons: List<ImageBitmap?>,
     private val onSelect: (Int) -> Unit,
 ) : View(context) {
 
@@ -84,6 +86,24 @@ internal class SideDockPanelView(
     private val iconSize = ((config.widthDp - 24).coerceIn(36, 56)) * density
     private val iconGap = 10f * density
     private val alpha = (config.opacityPercent.coerceIn(30, 100) * 255 / 100)
+
+    /**
+     * Icon bitmaps are copied into software bitmaps up front. A software Canvas cannot draw
+     * Bitmap.Config.HARDWARE bitmaps (some adaptive icons and icon packs produce them), which
+     * would throw inside onDraw and take the whole process down.
+     */
+    private val bitmaps: List<Bitmap?> = icons.map { image ->
+        runCatching {
+            val source = image?.asAndroidBitmap() ?: return@runCatching null
+            if (source.isRecycled) return@runCatching null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE) {
+                source.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                source
+            }
+        }.getOrNull()
+    }
+    private val iconCount = bitmaps.size
 
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(alpha, 23, 44, 72)
@@ -106,13 +126,14 @@ internal class SideDockPanelView(
     }
 
     private fun contentTop(): Float {
-        val count = icons.size.coerceAtLeast(1)
+        val count = iconCount.coerceAtLeast(1)
         val total = count * iconSize + (count - 1) * iconGap
         return (height - total) / 2f
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
         val inset = 4f * density
         panelRect.set(inset, 0f, width - inset, height.toFloat())
         val radius = min(28f * density, width / 2f)
@@ -122,15 +143,17 @@ internal class SideDockPanelView(
         val centerX = panelRect.centerX()
         var top = contentTop()
         val iconRadius = iconSize * 0.24f
-        icons.forEach { bitmap ->
+        bitmaps.forEach { bitmap ->
             iconRect.set(centerX - iconSize / 2f, top, centerX + iconSize / 2f, top + iconSize)
             clipPath.reset()
             clipPath.addRoundRect(iconRect, iconRadius, iconRadius, Path.Direction.CW)
             if (bitmap != null) {
-                canvas.save()
-                canvas.clipPath(clipPath)
-                canvas.drawBitmap(bitmap.asAndroidBitmap(), null, iconRect, iconPaint)
-                canvas.restore()
+                val saved = canvas.save()
+                runCatching {
+                    canvas.clipPath(clipPath)
+                    canvas.drawBitmap(bitmap, null, iconRect, iconPaint)
+                }
+                if (saved >= 0) canvas.restoreToCount(saved)
             } else {
                 canvas.drawRoundRect(iconRect, iconRadius, iconRadius, placeholderPaint)
             }
@@ -142,17 +165,19 @@ internal class SideDockPanelView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> return true
             MotionEvent.ACTION_UP -> {
-                if (icons.isNotEmpty()) {
+                val step = iconSize + iconGap
+                if (iconCount > 0 && step > 0f) {
                     val start = contentTop()
-                    val total = icons.size * iconSize + (icons.size - 1) * iconGap
+                    val total = iconCount * iconSize + (iconCount - 1) * iconGap
                     if (event.y in start..(start + total)) {
-                        val index = ((event.y - start) / (iconSize + iconGap)).toInt().coerceIn(0, icons.lastIndex)
+                        val index = ((event.y - start) / step).toInt().coerceIn(0, iconCount - 1)
                         onSelect(index)
                     }
                 }
                 performClick()
                 return true
             }
+            MotionEvent.ACTION_CANCEL -> return true
         }
         return super.onTouchEvent(event)
     }
@@ -163,7 +188,13 @@ internal class SideDockPanelView(
     }
 }
 
-/** Transparent full-screen layer: tapping outside or pressing Back closes the dock. */
+/**
+ * Transparent full-screen layer: tapping outside the dock closes it.
+ *
+ * It is deliberately NOT focusable. A focusable overlay window grabs input focus from the app
+ * underneath, which breaks the soft keyboard and Android's Back gesture; keeping it non-focusable
+ * means Back behaves normally in whatever app the user is looking at while the dock is open.
+ */
 internal class SideDockCatcherView(
     context: Context,
     private val onDismiss: () -> Unit,
@@ -171,21 +202,13 @@ internal class SideDockCatcherView(
 
     init {
         isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
+        isFocusable = false
+        isFocusableInTouchMode = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener {
             performClick()
             onDismiss()
         }
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) onDismiss()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     override fun performClick(): Boolean {

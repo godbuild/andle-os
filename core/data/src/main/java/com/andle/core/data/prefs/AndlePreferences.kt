@@ -71,6 +71,8 @@ data class AndlePreferences(
     val firstLaunchDone: Boolean = false,
     val reduceMotion: Boolean = false,
     val searchMatchesPackages: Boolean = true,
+    val dynamicPortEnabled: Boolean = true,
+    val dynamicPortNotificationPeek: Boolean = true,
 )
 
 private object PrefKeys {
@@ -126,6 +128,8 @@ private object PrefKeys {
     val FIRST_LAUNCH_DONE = booleanPreferencesKey("first_launch_done")
     val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
     val SEARCH_PACKAGES = booleanPreferencesKey("search_matches_packages")
+    val DYNAMIC_PORT_ENABLED = booleanPreferencesKey("dynamic_port_enabled")
+    val DYNAMIC_PORT_NOTIFICATION_PEEK = booleanPreferencesKey("dynamic_port_notification_peek")
 }
 
 private fun Preferences.toModel() = AndlePreferences(
@@ -182,6 +186,8 @@ private fun Preferences.toModel() = AndlePreferences(
     firstLaunchDone = this[PrefKeys.FIRST_LAUNCH_DONE] ?: false,
     reduceMotion = this[PrefKeys.REDUCE_MOTION] ?: false,
     searchMatchesPackages = this[PrefKeys.SEARCH_PACKAGES] ?: true,
+    dynamicPortEnabled = this[PrefKeys.DYNAMIC_PORT_ENABLED] ?: true,
+    dynamicPortNotificationPeek = this[PrefKeys.DYNAMIC_PORT_NOTIFICATION_PEEK] ?: true,
 )
 
 fun AndlePreferences.toBackup(): BackupPreferences = BackupPreferences(
@@ -234,6 +240,8 @@ fun AndlePreferences.toBackup(): BackupPreferences = BackupPreferences(
     weatherEnabled = weatherEnabled,
     reduceMotion = reduceMotion,
     searchMatchesPackages = searchMatchesPackages,
+    dynamicPortEnabled = dynamicPortEnabled,
+    dynamicPortNotificationPeek = dynamicPortNotificationPeek,
 )
 
 fun BackupPreferences.toDataStore(): AndlePreferences = AndlePreferences(
@@ -286,6 +294,8 @@ fun BackupPreferences.toDataStore(): AndlePreferences = AndlePreferences(
     weatherEnabled = weatherEnabled,
     reduceMotion = reduceMotion,
     searchMatchesPackages = searchMatchesPackages,
+    dynamicPortEnabled = dynamicPortEnabled,
+    dynamicPortNotificationPeek = dynamicPortNotificationPeek,
 )
 
 suspend fun readWeatherCity(dataStore: DataStore<Preferences>): String =
@@ -355,6 +365,8 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
     suspend fun setFirstLaunchDone(value: Boolean) = edit { it[PrefKeys.FIRST_LAUNCH_DONE] = value }
     suspend fun setReduceMotion(value: Boolean) = edit { it[PrefKeys.REDUCE_MOTION] = value }
     suspend fun setSearchMatchesPackages(value: Boolean) = edit { it[PrefKeys.SEARCH_PACKAGES] = value }
+    suspend fun setDynamicPortEnabled(value: Boolean) = edit { it[PrefKeys.DYNAMIC_PORT_ENABLED] = value }
+    suspend fun setDynamicPortNotificationPeek(value: Boolean) = edit { it[PrefKeys.DYNAMIC_PORT_NOTIFICATION_PEEK] = value }
 
     /** Replaces every preference from a backup while keeping onboarding state intact. */
     suspend fun restoreFromBackup(backup: BackupPreferences) {
@@ -416,6 +428,8 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
             prefs[PrefKeys.WEATHER_ENABLED] = restored.weatherEnabled
             prefs[PrefKeys.REDUCE_MOTION] = restored.reduceMotion
             prefs[PrefKeys.SEARCH_PACKAGES] = restored.searchMatchesPackages
+            prefs[PrefKeys.DYNAMIC_PORT_ENABLED] = restored.dynamicPortEnabled
+            prefs[PrefKeys.DYNAMIC_PORT_NOTIFICATION_PEEK] = restored.dynamicPortNotificationPeek
         }
     }
 }

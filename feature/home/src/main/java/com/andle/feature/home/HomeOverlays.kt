@@ -64,6 +64,7 @@ import com.andle.core.designsystem.components.AndlePillButton
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.feature.applibrary.AppIcon
 import com.andle.platform.apps.AppRepository
+import com.andle.platform.system.SplitCapability
 
 data class AppOption(
     val label: String,
@@ -488,6 +489,7 @@ fun SplitScreenSheet(
     apps: List<InstalledApp>,
     appRepository: AppRepository,
     iconPackKey: String,
+    checkSupport: (InstalledApp, InstalledApp) -> SplitCapability,
     onStart: (InstalledApp, InstalledApp) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -503,8 +505,14 @@ fun SplitScreenSheet(
         ) {
             Text(text = "Split screen", style = MaterialTheme.typography.headlineSmall, color = scheme.onSurface)
             Spacer(Modifier.height(4.dp))
+            val chosenA = first
+            val chosenB = second
+            val capability = remember(chosenA?.appKey, chosenB?.appKey) {
+                if (chosenA != null && chosenB != null) checkSupport(chosenA, chosenB) else null
+            }
             AndleInfoNote(
-                text = "Pick two apps. Andle asks Android for side-by-side placement; support depends on your device and each app. If split screen isn't available, both apps open normally.",
+                text = capability?.message
+                    ?: "Pick two apps. Andle checks this device and both apps for multi-window support before asking Android to place them side by side.",
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -567,121 +575,18 @@ fun SplitScreenSheet(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            val a = first
-            val b = second
+            val canStart = chosenA != null && chosenB != null && capability?.isSupported == true
             AndlePillButton(
-                text = "Open in split screen",
+                text = if (capability != null && !capability.isSupported) "Split screen not supported here" else "Ask Android to split these apps",
                 onClick = {
-                    if (a != null && b != null) {
-                        onStart(a, b)
+                    if (chosenA != null && chosenB != null && capability?.isSupported == true) {
+                        onStart(chosenA, chosenB)
                         onDismiss()
                     }
                 },
-                enabled = a != null && b != null,
+                enabled = canStart,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-    }
-}
-
-@Composable
-fun RecentsOverlay(
-    recents: List<InstalledApp>,
-    appRepository: AppRepository,
-    iconPackKey: String,
-    hasUsageAccess: Boolean,
-    onOpenApp: (String) -> Unit,
-    onOpenUsageAccess: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val colors = AndleTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClose,
-                ),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Recents",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onWallpaper,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close recents", tint = colors.onWallpaper)
-                }
-            }
-            if (!hasUsageAccess || recents.isEmpty()) {
-                AndleCard(containerColor = scheme.surfaceContainerLow) {
-                    Text(
-                        text = "No recent apps yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Andle's recents switcher lists apps you recently opened using Android's usage access. Android keeps its own system Recents; a third-party launcher cannot replace it.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                    if (!hasUsageAccess) {
-                        Spacer(Modifier.height(10.dp))
-                        AndlePillButton(text = "Allow usage access", onClick = onOpenUsageAccess)
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    recents.take(6).chunked(2).forEach { rowApps ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowApps.forEach { app ->
-                                Surface(
-                                    onClick = { onOpenApp(app.appKey) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(26.dp),
-                                    color = colors.glassStrong,
-                                    contentColor = colors.onWallpaper,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        AppIcon(
-                                            app = app,
-                                            appRepository = appRepository,
-                                            size = 52.dp,
-                                            showLabel = false,
-                                            iconPackKey = iconPackKey,
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = app.label,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = colors.onWallpaper,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                            if (rowApps.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +44,7 @@ import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.feature.applibrary.AppLibraryScreen
+import com.andle.feature.home.DynamicPortHost
 import com.andle.feature.home.HomeScreen
 import com.andle.feature.settings.SettingsScreen
 import com.andle.feature.settings.SettingsSection
@@ -131,6 +134,7 @@ fun AndleApp(
         }
 
         CompositionLocalProvider(LocalMotionScale provides motionScale) {
+        Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = start,
@@ -184,6 +188,17 @@ fun AndleApp(
                     },
                 )
             }
+        }
+        // The Dynamic Port sits above every Andle screen so live activities stay reachable from
+        // Home, the App Library and Settings. It is hidden during the first-run Setup Assistant.
+        if (prefs.setupCompleted || route == Routes.HOME) {
+            DynamicPortHost(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 4.dp),
+            )
+        }
         }
         }
     }

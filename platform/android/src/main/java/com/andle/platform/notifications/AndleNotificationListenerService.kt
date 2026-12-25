@@ -31,6 +31,10 @@ class AndleNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn != null) {
+            // Released before refresh() so the newly posted notification is not filtered by an old dismissal.
+            repository.onPosted(sbn.key, sbn.postTime)
+        }
         refresh()
     }
 
@@ -46,21 +50,18 @@ class AndleNotificationListenerService : NotificationListenerService() {
         repository.update(mapped)
     }
 
+    /** Cancels the given Android notification keys so Andle and the system shade stay in sync. */
+    fun cancelKeys(keys: Collection<String>) {
+        keys.forEach { key -> cancelByKey(key) }
+    }
+
     fun cancelByKey(key: String) {
         runCatching { cancelNotification(key) }
         refresh()
     }
 
-    fun cancelAllClearable() {
-        runCatching {
-            activeNotifications?.forEach { sbn ->
-                val flags = sbn.notification?.flags ?: 0
-                val clearable = (flags and Notification.FLAG_ONGOING_EVENT) == 0 &&
-                    (flags and Notification.FLAG_NO_CLEAR) == 0
-                if (clearable) cancelNotification(sbn.key)
-            }
-        }
-        refresh()
+    fun cancelAllClearable(keys: Collection<String>) {
+        keys.forEach { key -> cancelByKey(key) }
     }
 
     private fun StatusBarNotification.toModel(): AndleNotification? {
@@ -87,7 +88,7 @@ class AndleNotificationListenerService : NotificationListenerService() {
         }.orEmpty()
         return AndleNotification(
             key = key,
-            id = n.`when`.toInt(),
+            id = id,
             packageName = packageName,
             appLabel = label,
             title = title,
@@ -101,6 +102,8 @@ class AndleNotificationListenerService : NotificationListenerService() {
             isMediaStyle = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
                 n.category == Notification.CATEGORY_TRANSPORT,
             actions = actions,
+            category = n.category,
+            contentIntent = n.contentIntent,
         )
     }
 }

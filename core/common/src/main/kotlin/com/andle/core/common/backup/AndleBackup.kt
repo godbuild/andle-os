@@ -74,6 +74,8 @@ data class BackupPreferences(
     val weatherEnabled: Boolean = true,
     val reduceMotion: Boolean = false,
     val searchMatchesPackages: Boolean = true,
+    val dynamicPortEnabled: Boolean = true,
+    val dynamicPortNotificationPeek: Boolean = true,
 )
 
 @Serializable

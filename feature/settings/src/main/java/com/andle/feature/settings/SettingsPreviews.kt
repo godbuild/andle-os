@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.andle.core.designsystem.components.AndleIcons
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -208,75 +212,53 @@ fun HomeGridPreviewCard(
     }
 }
 
-/** Small three-button / gesture navigation preview. */
+/**
+ * Gesture reference card. Andle has no navigation buttons of its own: Android's system
+ * navigation handles Back, Home and Recents, and these are the swipes on Andle's own Home surface.
+ */
 @Composable
-fun NavigationPreviewCard(threeButton: Boolean, modifier: Modifier = Modifier) {
+fun GesturesCard(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(72.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(scheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
+            .background(scheme.secondaryContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (threeButton) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Canvas(modifier = Modifier.size(22.dp)) {
-                    val path = Path().apply {
-                        moveTo(size.width * 0.68f, size.height * 0.16f)
-                        lineTo(size.width * 0.28f, size.height * 0.5f)
-                        lineTo(size.width * 0.68f, size.height * 0.84f)
-                    }
-                    drawPath(
-                        path,
-                        color = scheme.onSecondaryContainer,
-                        style = Stroke(width = size.width * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(width = 56.dp, height = 18.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.onSecondaryContainer),
-                )
-                Canvas(modifier = Modifier.size(22.dp)) {
-                    val stroke = Stroke(width = size.width * 0.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    drawRoundRect(
-                        color = scheme.onSecondaryContainer.copy(alpha = 0.55f),
-                        topLeft = Offset(size.width * 0.26f, size.height * 0.08f),
-                        size = Size(size.width * 0.5f, size.height * 0.56f),
-                        cornerRadius = CornerRadius(size.width * 0.12f, size.width * 0.12f),
-                        style = stroke,
-                    )
-                    drawRoundRect(
-                        color = scheme.onSecondaryContainer,
-                        topLeft = Offset(size.width * 0.08f, size.height * 0.32f),
-                        size = Size(size.width * 0.5f, size.height * 0.56f),
-                        cornerRadius = CornerRadius(size.width * 0.12f, size.width * 0.12f),
-                        style = stroke,
-                    )
-                }
-            }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Swipe up to go Home",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = scheme.onSecondaryContainer,
-                )
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(width = 108.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.onSecondaryContainer.copy(alpha = 0.55f)),
-                )
-            }
+        GestureInfoRow(AndleIcons.Library, "Swipe up on Home", "Opens the App Library")
+        GestureInfoRow(AndleIcons.Bell, "Swipe down on the left half", "Opens the Notification Centre")
+        GestureInfoRow(AndleIcons.Controls, "Swipe down on the right half", "Opens the Control Centre")
+        GestureInfoRow(AndleIcons.Navigation, "Back, Home and Recents", "Handled by Android's own system navigation")
+    }
+}
+
+@Composable
+private fun GestureInfoRow(icon: ImageVector, title: String, subtitle: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(scheme.surface.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = scheme.onSecondaryContainer,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSecondaryContainer.copy(alpha = 0.75f),
+            )
         }
     }
 }

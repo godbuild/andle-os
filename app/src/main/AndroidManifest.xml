@@ -27,6 +27,10 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Optional: lets the Dynamic Port show ringing and in-call state from the telephony call state.
+         Without it the port still detects calls from AudioManager's audio mode and dialer notifications. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

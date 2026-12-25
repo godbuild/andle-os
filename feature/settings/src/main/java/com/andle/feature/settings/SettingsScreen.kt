@@ -65,9 +65,10 @@ enum class SettingsSection(val title: String, val subtitle: String, val icon: Im
     HOME("Home Screen & Icons", "Icon size, grid, spacing, labels, dock, pages", AndleIcons.Grid),
     WIDGETS("Widgets & Smart Stack", "Smart Stack cards, rotation, weather", AndleIcons.Widgets),
     SIDE_DOCK("Side Dock", "Floating handle, placement, shortcuts", AndleIcons.Sidebar),
-    STATUS_BAR("Status Bar", "Clock style, battery percentage, indicators", AndleIcons.StatusBar),
-    NAVIGATION("Navigation & Gestures", "Gesture or three-button navigation", AndleIcons.Navigation),
-    NOTIFICATIONS("Notifications & Quick Settings", "Grouping, history, quick tiles, access", AndleIcons.Bell),
+    DYNAMIC_PORT("Dynamic Port", "Live activities pill: calls, media, charging, timers", AndleIcons.Island),
+    STATUS_BAR("Status Bar", "Clock style, battery, notifications and Control Centre buttons", AndleIcons.StatusBar),
+    NAVIGATION("Gestures & Navigation", "On-Home gestures; Android owns system navigation", AndleIcons.Navigation),
+    NOTIFICATIONS("Notification Centre & Control Centre", "Grouping, history, access, controls", AndleIcons.Bell),
     APP_LIBRARY("App Library & Search", "Suggestions, recents, categories", AndleIcons.Library),
     PRIVACY("Privacy & Permissions", "Permission status, explanations, controls", AndleIcons.Shield),
     BACKUP("Backup & Restore", "Export and import your configuration", AndleIcons.Database),
@@ -97,14 +98,17 @@ private val searchIndex: List<SearchEntry> = listOf(
     SearchEntry("Weather city", SettingsSection.WIDGETS),
     SearchEntry("Suggestions row", SettingsSection.WIDGETS),
     SearchEntry("Side dock position, opacity, handle", SettingsSection.SIDE_DOCK),
-    SearchEntry("Battery percentage", SettingsSection.STATUS_BAR),
+    SearchEntry("Dynamic Port, live activities, calls, media, charging", SettingsSection.DYNAMIC_PORT),
+    SearchEntry("Dynamic Port timer, stopwatch, hotspot, navigation", SettingsSection.DYNAMIC_PORT),
+    SearchEntry("Battery percentage, low battery, power saving", SettingsSection.STATUS_BAR),
     SearchEntry("Clock style", SettingsSection.STATUS_BAR),
     SearchEntry("Show status bar", SettingsSection.STATUS_BAR),
-    SearchEntry("Gesture navigation", SettingsSection.NAVIGATION),
-    SearchEntry("Three-button navigation", SettingsSection.NAVIGATION),
+    SearchEntry("Gestures, swipe up, swipe down", SettingsSection.NAVIGATION),
+    SearchEntry("System navigation", SettingsSection.NAVIGATION),
     SearchEntry("Notification access", SettingsSection.NOTIFICATIONS),
     SearchEntry("Notification grouping and history", SettingsSection.NOTIFICATIONS),
-    SearchEntry("Quick settings tiles", SettingsSection.NOTIFICATIONS),
+    SearchEntry("Notification Centre, swipe to dismiss, clear all", SettingsSection.NOTIFICATIONS),
+    SearchEntry("Control Centre, brightness, volume, Wi-Fi, Bluetooth", SettingsSection.NOTIFICATIONS),
     SearchEntry("Suggestions, recent apps", SettingsSection.APP_LIBRARY),
     SearchEntry("Search app package names", SettingsSection.APP_LIBRARY),
     SearchEntry("Usage access", SettingsSection.APP_LIBRARY),
@@ -423,6 +427,7 @@ private fun SettingsDetail(
                 SettingsSection.HOME -> HomeSection(state, viewModel)
                 SettingsSection.WIDGETS -> WidgetsSection(state, viewModel)
                 SettingsSection.SIDE_DOCK -> com.andle.feature.sidedock.SideDockSettingsSection()
+                SettingsSection.DYNAMIC_PORT -> DynamicPortSection(state, viewModel)
                 SettingsSection.STATUS_BAR -> StatusBarSection(state, viewModel)
                 SettingsSection.NAVIGATION -> NavigationSection(state, viewModel)
                 SettingsSection.NOTIFICATIONS -> NotificationsSection(state, viewModel)

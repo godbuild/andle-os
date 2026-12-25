@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andle.core.common.layout.HomeLayoutOps
 import com.andle.core.common.model.AppFolder
-import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.FolderStyle
 import com.andle.core.common.model.HomeItem
 import com.andle.core.common.model.HomeItemType
@@ -22,8 +21,9 @@ import com.andle.platform.apps.AppRepository
 import com.andle.platform.apps.UsageStatsRepository
 import com.andle.platform.model.SystemStatus
 import com.andle.platform.model.WeatherSnapshot
-import com.andle.platform.sidedock.SideDockController
+import com.andle.platform.notifications.NotificationRepository
 import com.andle.platform.system.PermissionRepository
+import com.andle.platform.system.SplitCapability
 import com.andle.platform.system.SplitLaunchResult
 import com.andle.platform.system.SplitScreenManager
 import com.andle.platform.system.SystemStatusRepository
@@ -40,6 +40,13 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
 
+private data class HomeExtras(
+    val usage: List<com.andle.core.common.model.AppUsageStat>,
+    val hasUsageAccess: Boolean,
+    val permissions: PermissionState,
+    val notificationCount: Int,
+)
+
 private data class HomeLocalState(
     val editMode: Boolean = false,
     val currentPage: Int = 0,
@@ -55,7 +62,7 @@ data class HomeUiState(
     val layout: HomeLayout = HomeLayout(),
     val prefs: AndlePreferences = AndlePreferences(),
     val suggestions: List<InstalledApp> = emptyList(),
-    val recents: List<InstalledApp> = emptyList(),
+    val notificationCount: Int = 0,
     val status: SystemStatus = SystemStatus(),
     val weather: WeatherSnapshot? = null,
     val permissionState: PermissionState = PermissionState(),
@@ -85,7 +92,7 @@ class HomeViewModel @Inject constructor(
     private val weatherRepository: WeatherRepository,
     private val permissionRepository: PermissionRepository,
     val widgetHostManager: WidgetHostManager,
-    private val sideDockController: SideDockController,
+    private val notificationRepository: NotificationRepository,
     private val splitScreenManager: SplitScreenManager,
 ) : ViewModel() {
 
@@ -101,32 +108,30 @@ class HomeViewModel @Inject constructor(
     private val statusFlow = systemStatusRepository.statusFlow().stateIn(viewModelScope, SharingStarted.Eagerly, SystemStatus())
     private val weatherFlow = weatherRepository.weather.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val usageFlow = usageStatsRepository.stats.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val notificationFlow = notificationRepository.notifications
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val baseFlow: StateFlow<HomeUiState> = combine(
         appsFlow,
         layoutFlow,
         prefsFlow,
         combine(statusFlow, weatherFlow) { status, weather -> status to weather },
-        combine(usageFlow, hasUsage, permissionState) { usage, access, permissions -> Triple(usage, access, permissions) },
-    ) { apps, layout, prefs, statusAndWeather, usageBundle ->
-        val (usage, hasAccess, permissions) = usageBundle
+        combine(usageFlow, hasUsage, permissionState, notificationFlow) { usage, access, permissions, notifications ->
+            HomeExtras(usage, access, permissions, notifications.count { !it.isGroupSummary })
+        },
+    ) { apps, layout, prefs, statusAndWeather, extras ->
         val (status, weather) = statusAndWeather
         val appsByKey = apps.associateBy { it.appKey }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val homePackages = homePackages(layout)
-        val suggestions = if (prefs.suggestionsEnabled && hasAccess) {
+        val suggestions = if (prefs.suggestionsEnabled && extras.hasUsageAccess) {
             SuggestionEngine.suggest(
                 apps = apps,
-                stats = usage,
+                stats = extras.usage,
                 hourOfDay = hour,
                 excludePackages = homePackages + appRepository.packageName,
                 maxResults = 4,
             )
-        } else {
-            emptyList()
-        }
-        val recents = if (prefs.recentAppsEnabled && hasAccess) {
-            SuggestionEngine.recentApps(apps, usage, prefs.recentsMaxCount)
         } else {
             emptyList()
         }
@@ -137,11 +142,11 @@ class HomeViewModel @Inject constructor(
             layout = layout,
             prefs = prefs,
             suggestions = suggestions,
-            recents = recents,
+            notificationCount = extras.notificationCount,
             status = status,
             weather = weather,
-            permissionState = permissions,
-            hasUsageAccess = hasAccess,
+            permissionState = extras.permissions,
+            hasUsageAccess = extras.hasUsageAccess,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -171,9 +176,6 @@ class HomeViewModel @Inject constructor(
                     appRepository.setIconPack(prefs.iconPackPackage)
                     lastIconPack = prefs.iconPackPackage
                 }
-                val shouldRunDock = prefs.sideDockEnabled && sideDockController.canDrawOverlays()
-                if (shouldRunDock && !sideDockController.running.value) sideDockController.start()
-                if (!shouldRunDock && sideDockController.running.value) sideDockController.stop()
             }
         }
         widgetHostManager.startListening()
@@ -455,11 +457,19 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Checks device and app multi-window compatibility before anything is launched. */
+    fun splitCapability(first: InstalledApp, second: InstalledApp): SplitCapability =
+        splitScreenManager.capability(first.appKey, second.appKey)
+
     fun startSplitScreen(first: InstalledApp, second: InstalledApp) {
         when (splitScreenManager.launchSplit(first.appKey, second.appKey)) {
             SplitLaunchResult.FAILED -> postMessage("One of the selected apps could not be launched.")
-            SplitLaunchResult.ADJACENT -> postMessage("Asked Android for split-screen. If both apps support multi-window they open side by side.")
-            SplitLaunchResult.SEQUENTIAL -> postMessage("Split-screen isn't available here, so both apps were opened normally.")
+            SplitLaunchResult.UNSUPPORTED -> postMessage(
+                splitScreenManager.capability(first.appKey, second.appKey).message,
+            )
+            SplitLaunchResult.REQUESTED -> postMessage(
+                "Asked Android to place ${first.label} and ${second.label} side by side. Whether they split depends on this device and the apps.",
+            )
         }
     }
 
@@ -470,8 +480,6 @@ class HomeViewModel @Inject constructor(
     fun uninstallApp(app: InstalledApp) {
         appRepository.openSystemSettings(appRepository.uninstallIntent(app.packageName))
     }
-
-    fun dockSide(): DockSide = DockSide.fromKey(prefsFlow.value.sideDockSide)
 
     private companion object {
         const val MAX_DOCK = 6

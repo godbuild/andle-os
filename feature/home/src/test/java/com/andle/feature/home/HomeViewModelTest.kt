@@ -1,7 +1,6 @@
 package com.andle.feature.home
 
 import com.andle.core.common.model.AppCategory
-import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.DockShortcut
 import com.andle.core.common.model.FolderStyle
 import com.andle.core.common.model.HomeItem
@@ -19,9 +18,12 @@ import com.andle.core.data.repository.HomeRepository
 import com.andle.platform.apps.AppRepository
 import com.andle.platform.apps.UsageStatsRepository
 import com.andle.platform.model.SystemStatus
-import com.andle.platform.sidedock.SideDockController
+import com.andle.platform.notifications.NotificationRepository
 import com.andle.platform.system.PermissionRepository
+import com.andle.platform.system.SplitCapability
+import com.andle.platform.system.SplitLaunchResult
 import com.andle.platform.system.SplitScreenManager
+import com.andle.platform.system.SplitSupport
 import com.andle.platform.system.SystemStatusRepository
 import com.andle.platform.weather.WeatherRepository
 import com.andle.platform.widgets.WidgetHostManager
@@ -65,7 +67,7 @@ class HomeViewModelTest {
     private lateinit var weatherRepository: WeatherRepository
     private lateinit var permissionRepository: PermissionRepository
     private lateinit var widgetHostManager: WidgetHostManager
-    private lateinit var sideDockController: SideDockController
+    private lateinit var notificationRepository: NotificationRepository
     private lateinit var splitScreenManager: SplitScreenManager
 
     private val layoutFlow = MutableStateFlow(
@@ -76,7 +78,7 @@ class HomeViewModelTest {
         ),
     )
     private val prefsFlow = MutableStateFlow(AndlePreferences())
-    private val dockRunning = MutableStateFlow(false)
+    private val notificationsFlow = MutableStateFlow<List<com.andle.platform.model.AndleNotification>>(emptyList())
     private val savedPages = mutableListOf<Pair<Long, List<HomeItemDraft>>>()
 
     @Before
@@ -103,9 +105,8 @@ class HomeViewModelTest {
         permissionRepository = mockk(relaxed = true)
         every { permissionRepository.current() } returns PermissionState()
         widgetHostManager = mockk(relaxed = true)
-        sideDockController = mockk(relaxed = true)
-        every { sideDockController.canDrawOverlays() } returns false
-        every { sideDockController.running } returns dockRunning
+        notificationRepository = mockk(relaxed = true)
+        every { notificationRepository.notifications } returns notificationsFlow
         splitScreenManager = mockk(relaxed = true)
     }
 
@@ -124,7 +125,7 @@ class HomeViewModelTest {
         weatherRepository = weatherRepository,
         permissionRepository = permissionRepository,
         widgetHostManager = widgetHostManager,
-        sideDockController = sideDockController,
+        notificationRepository = notificationRepository,
         splitScreenManager = splitScreenManager,
     )
 
@@ -277,29 +278,57 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `side dock does not start while overlay permission is denied`() = runTest(dispatcher) {
-        prefsFlow.value = AndlePreferences(sideDockEnabled = true, sideDockSide = DockSide.RIGHT.name)
-        every { sideDockController.canDrawOverlays() } returns false
-        createViewModel()
+    fun `home reports the number of active notifications for the status bar badge`() = runTest(dispatcher) {
+        notificationsFlow.value = listOf(
+            com.andle.platform.model.AndleNotification(
+                key = "chat:1", id = 1, packageName = "com.chat", appLabel = "Chat", title = "Hi", text = "Hello",
+                bigText = null, timestamp = 1L, isOngoing = false, isClearable = true, groupKey = null,
+                isGroupSummary = false, isMediaStyle = false, actions = emptyList(),
+            ),
+            com.andle.platform.model.AndleNotification(
+                key = "chat:summary", id = 2, packageName = "com.chat", appLabel = "Chat", title = "Chat", text = "",
+                bigText = null, timestamp = 2L, isOngoing = false, isClearable = true, groupKey = "chat",
+                isGroupSummary = true, isMediaStyle = false, actions = emptyList(),
+            ),
+        )
+        val viewModel = createViewModel()
 
-        verify(exactly = 0) { sideDockController.start() }
+        assertEquals(1, viewModel.uiState.value.notificationCount)
+
+        notificationsFlow.value = emptyList()
+        assertEquals(0, viewModel.uiState.value.notificationCount)
     }
 
     @Test
-    fun `side dock starts once overlay permission is granted and stops when disabled`() = runTest(dispatcher) {
-        prefsFlow.value = AndlePreferences(sideDockEnabled = true)
-        every { sideDockController.canDrawOverlays() } returns true
-        every { sideDockController.start() } answers {
-            dockRunning.value = true
-            true
-        }
-        every { sideDockController.stop() } answers { dockRunning.value = false }
-        createViewModel()
+    fun `split screen checks device and app support before launching`() = runTest(dispatcher) {
+        val first = InstalledApp("a.example", "a.example.Main", "Alpha", AppCategory.UTILITIES, false)
+        val second = InstalledApp("b.example", "b.example.Main", "Beta", AppCategory.UTILITIES, false)
+        every { splitScreenManager.capability(first.appKey, second.appKey) } returns
+            SplitCapability(SplitSupport.APP_UNSUPPORTED, "Beta is not declared to support multi-window.")
+        every { splitScreenManager.launchSplit(any(), any()) } returns SplitLaunchResult.UNSUPPORTED
+        val viewModel = createViewModel()
 
-        verify(exactly = 1) { sideDockController.start() }
+        val capability = viewModel.splitCapability(first, second)
+        assertFalse(capability.isSupported)
+        assertEquals(SplitSupport.APP_UNSUPPORTED, capability.support)
 
-        prefsFlow.value = AndlePreferences(sideDockEnabled = false)
-        verify(exactly = 1) { sideDockController.stop() }
-        assertFalse(dockRunning.value)
+        viewModel.startSplitScreen(first, second)
+        assertEquals("Beta is not declared to support multi-window.", viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `split screen message reports a request instead of claiming success`() = runTest(dispatcher) {
+        val first = InstalledApp("a.example", "a.example.Main", "Alpha", AppCategory.UTILITIES, false)
+        val second = InstalledApp("b.example", "b.example.Main", "Beta", AppCategory.UTILITIES, false)
+        every { splitScreenManager.capability(first.appKey, second.appKey) } returns
+            SplitCapability(SplitSupport.SUPPORTED, "Ready to ask Android for side-by-side placement.")
+        every { splitScreenManager.launchSplit(first.appKey, second.appKey) } returns SplitLaunchResult.REQUESTED
+        val viewModel = createViewModel()
+
+        viewModel.startSplitScreen(first, second)
+
+        val message = viewModel.uiState.value.message.orEmpty()
+        assertTrue(message.contains("Asked Android"))
+        assertTrue(message.contains("depends on this device and the apps"))
     }
 }

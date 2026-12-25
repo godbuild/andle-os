@@ -129,6 +129,16 @@ class AppRepository @Inject constructor(
         }.getOrDefault(false)
     }
 
+    /** Opens a package's launcher activity, used for notifications the Dynamic Port shows. */
+    fun launchPackage(packageName: String): Boolean {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?: return false
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun launchIntent(appKey: String): Intent? {
         val pkg = appKey.appKeyPackage
         val activity = appKey.appKeyActivity

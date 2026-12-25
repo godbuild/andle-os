@@ -1,8 +1,11 @@
 package com.andle.feature.settings
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -746,24 +749,86 @@ internal fun StatusBarSection(state: SettingsUiState, viewModel: SettingsViewMod
 
 @Composable
 internal fun NavigationSection(state: SettingsUiState, viewModel: SettingsViewModel) {
-    val threeButton = state.prefs.navigationMode == "THREE_BUTTON"
     AndleCard {
-        AndleSectionHeader(title = "Preview")
+        AndleSectionHeader(title = "Gestures on Andle", subtitle = "Andle adds no navigation buttons of its own.")
         Spacer(Modifier.height(10.dp))
-        NavigationPreviewCard(threeButton = threeButton)
-    }
-    AndleCard {
-        AndleChoiceField(
-            title = "Navigation style",
-            options = listOf("Andle gestures", "Andle three-button"),
-            selectedIndex = if (threeButton) 1 else 0,
-            onSelect = { viewModel.setNavigationMode(if (it == 0) "GESTURES" else "THREE_BUTTON") },
-            subtitle = "Choose how navigation works on the Home screen.",
-        )
+        GesturesCard()
     }
     AndleInfoNote(
-        text = "Android owns system navigation and the system Recents screen — a third-party launcher cannot replace them.\n\n• Andle gestures (on the Home screen): swipe up to go Home, or open the App Library when you are already Home. Swipe up and hold for Andle Recents. Swipe down from the top area for the Andle panel. Swipe inward from a screen edge to go Back — edge swipes skip the edge that the Side Dock uses. Android's own gesture navigation stays active outside Andle.\n\n• Andle three-button: Andle draws its own Back, Home and Recents buttons on the Home screen. Back closes Andle panels or edit mode, Home returns to the first page, and Recents opens Andle's recent-apps switcher built from local usage data.\n\nSending Back to other apps or opening the system Recents view requires system-level access Android does not grant normal launchers, so Andle does not claim to do either.",
+        text = "Android owns system navigation: Back, Home, Recents and edge gestures all come from Android, and Andle neither draws nor replaces them. Andle has removed its old Back/Home/Recents buttons, its gesture hint bar and its separate Recents screen.\n\nOn Andle's own screens:\n• Swipe up on Home to open the App Library; swipe up again on any layer to return Home.\n• Swipe down from the top-left half for the Notification Centre.\n• Swipe down from the top-right half for the Control Centre.\n• Android's Back closes the top-most Andle layer (panel, folder, edit mode, or returns to the first page).",
     )
+}
+
+// ---------------------------------------------------------------- Dynamic Port
+
+@Composable
+internal fun DynamicPortSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+    val prefs = state.prefs
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var phoneStateGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val phonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> phoneStateGranted = granted }
+
+    AndleCard {
+        AndleSwitchRow(
+            title = "Enable Dynamic Port",
+            subtitle = "A compact pill at the top of Andle that expands into live activities.",
+            checked = prefs.dynamicPortEnabled,
+            onCheckedChange = viewModel::setDynamicPortEnabled,
+            icon = AndleIcons.Island,
+        )
+        AndleDivider()
+        AndleSwitchRow(
+            title = "Peek for incoming notifications",
+            subtitle = "Shows a brief pill with the newest notification and how many are waiting.",
+            checked = prefs.dynamicPortNotificationPeek,
+            onCheckedChange = viewModel::setDynamicPortNotificationPeek,
+        )
+    }
+
+    AndleCard {
+        Text(text = "Live activities", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Every activity comes from a real Android signal: charging broadcasts, the media session, telephony call state, TetheringManager's hotspot callback, the Google Maps navigation notification, the system screen-recorder notification, active notifications and the device-unlock broadcast. Andle also runs a real timer and stopwatch that you can start from the expanded port.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon = AndleIcons.Phone, tint = scheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = "Phone state for call events", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(
+                    text = if (phoneStateGranted) {
+                        "Granted — ringing and in-call states come from the telephony call state"
+                    } else {
+                        "Optional — without it Andle still detects calls from the audio mode and dialer notifications"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            AndlePillButton(
+                text = if (phoneStateGranted) "Granted" else "Allow",
+                onClick = { phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
+                enabled = !phoneStateGranted,
+                filled = false,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        AndleInfoNote(
+            text = "Android does not expose face-unlock events to third-party apps, so the unlock activity uses the real device-unlock broadcast (ACTION_USER_PRESENT) that fires after face, fingerprint or PIN unlock. Media titles and playback controls need notification access. The port is drawn on Andle's own screens; drawing it over other apps would need the overlay permission used by the Side Dock.",
+        )
+    }
 }
 
 // ---------------------------------------------------------------- Notifications
@@ -773,18 +838,6 @@ internal fun NotificationsSection(state: SettingsUiState, viewModel: SettingsVie
     val prefs = state.prefs
     val scheme = MaterialTheme.colorScheme
     val hasAccess = state.permissions.hasNotificationAccess
-    val quickTiles = listOf(
-        "wifi" to "Wi-Fi",
-        "bluetooth" to "Bluetooth",
-        "airplane" to "Airplane",
-        "rotation" to "Auto-rotate",
-        "brightness" to "Brightness",
-        "battery" to "Battery",
-        "sound" to "Sound",
-        "mobile" to "Mobile data",
-        "settings" to "Settings",
-    )
-    val order = prefs.quickSettingsOrder.split(',').map { it.trim() }.toSet()
 
     AndleCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -815,7 +868,7 @@ internal fun NotificationsSection(state: SettingsUiState, viewModel: SettingsVie
     AndleCard {
         AndleSwitchRow(
             title = "Group notifications by app",
-            subtitle = "Collapses notifications that share a group into one expandable card.",
+            subtitle = "Shows one expandable card per application, newest notifications first.",
             checked = prefs.notificationGrouping,
             onCheckedChange = viewModel::setNotificationGrouping,
         )
@@ -826,24 +879,29 @@ internal fun NotificationsSection(state: SettingsUiState, viewModel: SettingsVie
             onCheckedChange = viewModel::setNotificationHistory,
         )
         AndleDivider()
-        Text(text = "Quick settings tiles", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        Text(
-            text = "Choose which tiles appear in the Andle panel.",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
-        quickTiles.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { (key, label) ->
-                    AndleFilterChip(
-                        text = label,
-                        selected = key in order,
-                        onClick = { viewModel.toggleQuickSetting(key) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon = AndleIcons.Controls, tint = scheme.tertiary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = "Control Centre", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(
+                    text = "Separate from notifications. Open it from the status bar button or swipe down on the right half of Home: brightness, volume, Wi-Fi, Bluetooth, airplane, auto-rotate, sound, hotspot and battery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon = AndleIcons.Bell, tint = scheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = "Notification Centre", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(
+                    text = "Dedicated bell button in the status bar or swipe down on the left half of Home. Grouped by app, expandable, swipe-to-dismiss and clear-all; dismissals are mirrored to Android.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -854,9 +912,9 @@ internal fun NotificationsSection(state: SettingsUiState, viewModel: SettingsVie
                 Text(text = "Modify system settings", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
                 Text(
                     text = if (state.permissions.hasWriteSettings) {
-                        "Granted — brightness and auto-rotate can be controlled from Andle"
+                        "Granted — brightness and auto-rotate can be changed from the Control Centre"
                     } else {
-                        "Needed for brightness and auto-rotate tiles"
+                        "Needed for the brightness and auto-rotate controls"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
@@ -870,7 +928,7 @@ internal fun NotificationsSection(state: SettingsUiState, viewModel: SettingsVie
         }
         Spacer(Modifier.height(8.dp))
         AndleInfoNote(
-            text = "Wi-Fi, Bluetooth, mobile data and sound tiles open Android's official panels or settings screens. Andle does not pretend to toggle protected system switches directly, and its panel is separate from Android's system notification shade.",
+            text = "Volume and mute change the real media stream through AudioManager. Wi-Fi, Bluetooth, mobile data, airplane mode and hotspot open Android's official panels or settings screens because apps cannot toggle those protected switches directly. Andle's centres are separate from Android's system shade.",
         )
     }
 }
@@ -891,7 +949,7 @@ internal fun AppLibrarySection(state: SettingsUiState, viewModel: SettingsViewMo
         )
         AndleSwitchRow(
             title = "Recently used apps",
-            subtitle = "Powers the recents row in the App Library and Andle's Recents switcher.",
+            subtitle = "Powers the recently used row in the App Library. Android keeps its own system Recents screen.",
             checked = prefs.recentAppsEnabled,
             onCheckedChange = viewModel::setRecentAppsEnabled,
         )

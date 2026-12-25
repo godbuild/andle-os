@@ -273,7 +273,7 @@ fun SideDockSettingsSection(
         }
 
         AndleInfoNote(
-            text = "The handle uses Android's \"Display over other apps\" overlay — never Accessibility Services. The dock closes when you tap outside, press Back, or launch a shortcut. If Android or your device maker removes overlay access, the dock turns off automatically.",
+            text = "The handle uses Android's \"Display over other apps\" overlay — never Accessibility Services. Tap outside the dock or launch a shortcut to close it. The outside-tap layer is not focusable, so it never takes the keyboard and Android's Back gesture still belongs to the app underneath. If Android removes overlay access, the dock turns off automatically; it also stops when Andle is no longer the default Home app so it can never linger beside another launcher's overlays. Andle does not disable other apps' overlays — if a floating bar from another launcher is still visible, turn it off in that app or revoke its overlay access in Android settings.",
         )
         Spacer(Modifier.padding(bottom = 4.dp, end = 4.dp))
         Text(

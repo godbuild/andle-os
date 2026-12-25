@@ -74,7 +74,6 @@ import com.andle.core.common.model.ClockStyle
 import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.HomeItemType
 import com.andle.core.common.model.InstalledApp
-import com.andle.core.common.model.NavigationMode
 import com.andle.core.common.model.SmartStackStyle
 import com.andle.core.common.model.WidgetRotation
 import com.andle.core.designsystem.components.AndleIcons
@@ -84,7 +83,8 @@ import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.feature.applibrary.AppIcon
-import com.andle.feature.notifications.NotificationShadePanel
+import com.andle.feature.notifications.ControlCentrePanel
+import com.andle.feature.notifications.NotificationCentrePanel
 import com.andle.feature.widgets.ClockDateWidget
 import com.andle.feature.widgets.SmartStackConfig
 import com.andle.feature.widgets.SmartStackWidget
@@ -108,8 +108,9 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    var shadeOpen by rememberSaveable { mutableStateOf(false) }
-    var showRecents by rememberSaveable { mutableStateOf(false) }
+    // Which Andle panel is open. Notification Centre and Control Centre are independent panels.
+    var panel by rememberSaveable { mutableStateOf<HomePanel?>(null) }
+    val shadeOpen = panel != null
     var showAddApp by remember { mutableStateOf(false) }
     var addToFolderId by remember { mutableStateOf<Long?>(null) }
     var showPageManager by remember { mutableStateOf(false) }
@@ -153,33 +154,16 @@ fun HomeScreen(
         }
     }
 
-    BackHandler(enabled = shadeOpen) { shadeOpen = false }
-    BackHandler(enabled = !shadeOpen && showRecents) { showRecents = false }
-    BackHandler(enabled = !shadeOpen && !showRecents && state.openFolderId != null) { viewModel.closeFolder() }
-    BackHandler(
-        enabled = !shadeOpen && !showRecents && state.openFolderId == null && state.editMode,
-    ) { viewModel.setEditMode(false) }
-    BackHandler(
-        enabled = !shadeOpen && !showRecents && state.openFolderId == null && !state.editMode && state.currentPage > 0,
-    ) {
-        viewModel.onPageChanged(0)
-        scope.launch { pagerState.animateScrollToPage(0) }
-    }
-
     val motionScale = LocalMotionScale.current
     val density = LocalDensity.current
     val gestureContext = GestureContext(
         currentPage = state.currentPage,
-        panelOpen = shadeOpen,
-        recentsOpen = showRecents,
+        panelOpen = panel != null,
         folderOpen = state.openFolderId != null,
         editMode = state.editMode,
-        sideDockEnabled = state.prefs.sideDockEnabled,
-        sideDockSide = DockSide.fromKey(state.prefs.sideDockSide),
     )
     val goHome: () -> Unit = {
-        shadeOpen = false
-        showRecents = false
+        panel = null
         viewModel.closeFolder()
         viewModel.setEditMode(false)
         selectedKeys = emptySet()
@@ -188,8 +172,7 @@ fun HomeScreen(
     }
     val handleBack: () -> Unit = {
         when (HomeGestureInterpreter.backAction(gestureContext)) {
-            BackAction.CLOSE_PANEL -> shadeOpen = false
-            BackAction.CLOSE_RECENTS -> showRecents = false
+            BackAction.CLOSE_PANEL -> panel = null
             BackAction.CLOSE_FOLDER -> viewModel.closeFolder()
             BackAction.EXIT_EDIT -> {
                 viewModel.setEditMode(false)
@@ -204,39 +187,21 @@ fun HomeScreen(
     }
     val handleGesture: (HomeGesture) -> Unit = { gesture ->
         when (gesture) {
-            HomeGesture.OPEN_PANEL -> shadeOpen = true
-            HomeGesture.OPEN_RECENTS -> showRecents = true
+            HomeGesture.OPEN_NOTIFICATION_CENTRE -> panel = HomePanel.NOTIFICATIONS
+            HomeGesture.OPEN_CONTROL_CENTRE -> panel = HomePanel.CONTROL
             HomeGesture.GO_HOME -> goHome()
             HomeGesture.OPEN_APP_LIBRARY -> onOpenAppLibrary()
-            HomeGesture.BACK -> handleBack()
             HomeGesture.NONE -> Unit
         }
     }
-    val currentOnBack by rememberUpdatedState(handleBack)
     val currentOnGesture by rememberUpdatedState(handleGesture)
 
-    val edgeZonePx = with(density) { HomeGestureInterpreter.EDGE_ZONE_DP.dp.toPx() }
-    val edgeThresholdPx = with(density) { HomeGestureInterpreter.EDGE_SWIPE_THRESHOLD_DP.dp.toPx() }
+    // Home always consumes Android's Back: it closes Andle's top layer, and otherwise does nothing
+    // so the launcher never exits to another app. System navigation itself belongs to Android.
+    BackHandler(enabled = true) { handleBack() }
+
     val swipeUpThresholdPx = with(density) { HomeGestureInterpreter.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
     val panelStartZonePx = with(density) { HomeGestureInterpreter.PANEL_START_ZONE_DP.dp.toPx() }
-
-    var upHoldCandidate by remember { mutableStateOf(false) }
-    var upHoldConsumed by remember { mutableStateOf(false) }
-    LaunchedEffect(upHoldCandidate) {
-        if (upHoldCandidate && !upHoldConsumed) {
-            delay(HomeGestureInterpreter.HOLD_MILLIS)
-            if (upHoldCandidate) {
-                upHoldConsumed = true
-                currentOnGesture(
-                    HomeGestureInterpreter.onSwipeUp(
-                        context = gestureContext,
-                        distanceDp = HomeGestureInterpreter.SWIPE_UP_THRESHOLD_DP,
-                        heldForMillis = HomeGestureInterpreter.HOLD_MILLIS,
-                    ),
-                )
-            }
-        }
-    }
 
     val smartConfig = remember(
         state.prefs.smartStackRotation,
@@ -289,34 +254,7 @@ fun HomeScreen(
     )
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(gestureContext, edgeZonePx, edgeThresholdPx) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val width = size.width.toFloat()
-                    val fromLeft = down.position.x <= edgeZonePx
-                    val fromRight = down.position.x >= width - edgeZonePx
-                    if (!fromLeft && !fromRight) return@awaitEachGesture
-                    if (!HomeGestureInterpreter.edgeBackAllowed(gestureContext, fromLeft)) return@awaitEachGesture
-                    val thresholdDp = edgeThresholdPx / density.density
-                    var totalX = 0f
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        totalX += change.position.x - change.previousPosition.x
-                        val inwardDp = (if (fromLeft) totalX else -totalX) / density.density
-                        if (inwardDp >= thresholdDp) {
-                            change.consume()
-                            if (HomeGestureInterpreter.onEdgeSwipe(gestureContext, fromLeft, inwardDp) == HomeGesture.BACK) {
-                                currentOnBack()
-                            }
-                            break
-                        }
-                    }
-                }
-            },
+        modifier = modifier.fillMaxSize(),
     ) {
         Box(
             modifier = Modifier
@@ -341,14 +279,16 @@ fun HomeScreen(
                 HomeStatusBar(
                     status = state.status,
                     prefs = state.prefs,
+                    notificationCount = state.notificationCount,
+                    onOpenNotifications = { panel = HomePanel.NOTIFICATIONS },
+                    onOpenControlCentre = { panel = HomePanel.CONTROL },
                     modifier = Modifier.padding(top = 2.dp),
-                    onClick = { shadeOpen = true },
                 )
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val containerWidth = maxWidth
-                val threeButtonNav = NavigationMode.fromKey(state.prefs.navigationMode) == NavigationMode.THREE_BUTTON
+                val halfWidthPx = with(density) { containerWidth.toPx() } / 2f
                 val showSuggestions = state.prefs.showSuggestionsRow && state.suggestions.isNotEmpty()
                 val showSmartStack = state.prefs.showSmartStack && smartConfig.cardCount > 0
                 val fixedHeight = 40.dp +
@@ -356,7 +296,7 @@ fun HomeScreen(
                     (if (showSmartStack) 122.dp else 0.dp) +
                     (if (showSuggestions) 86.dp else 0.dp) +
                     40.dp +
-                    (if (threeButtonNav) 52.dp else 28.dp) +
+                    28.dp +
                     (if (state.editMode) 58.dp else 0.dp) +
                     24.dp
                 val availableWidthDp = (maxWidth - 24.dp).value.coerceAtLeast(200f)
@@ -388,56 +328,45 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp)
-                        .pointerInput(gestureContext, swipeUpThresholdPx, panelStartZonePx) {
-                            if (gestureContext.folderOpen || gestureContext.panelOpen || gestureContext.recentsOpen || gestureContext.editMode) {
+                        .pointerInput(gestureContext, swipeUpThresholdPx, panelStartZonePx, halfWidthPx) {
+                            if (gestureContext.folderOpen || gestureContext.panelOpen || gestureContext.editMode) {
                                 return@pointerInput
                             }
                             val ctx = gestureContext
                             var total = 0f
                             var startY = 0f
+                            var startX = 0f
                             detectVerticalDragGestures(
                                 onDragStart = { offset ->
                                     total = 0f
                                     startY = offset.y
-                                    upHoldCandidate = false
-                                    upHoldConsumed = false
+                                    startX = offset.x
                                 },
                                 onVerticalDrag = { change, amount ->
                                     total += amount
                                     change.consume()
-                                    if (!upHoldCandidate && !upHoldConsumed && -total >= swipeUpThresholdPx && change.pressed) {
-                                        upHoldCandidate = true
-                                    }
                                 },
                                 onDragEnd = {
-                                    upHoldCandidate = false
-                                    if (!upHoldConsumed) {
-                                        if (total < 0f) {
-                                            currentOnGesture(
-                                                HomeGestureInterpreter.onSwipeUp(
-                                                    context = ctx,
-                                                    distanceDp = (-total) / density.density,
-                                                    heldForMillis = 0L,
-                                                ),
-                                            )
-                                        } else {
-                                            currentOnGesture(
-                                                HomeGestureInterpreter.onSwipeDown(
-                                                    context = ctx,
-                                                    startYDp = startY / density.density,
-                                                    distanceDp = total / density.density,
-                                                ),
-                                            )
-                                        }
+                                    if (total < 0f) {
+                                        currentOnGesture(
+                                            HomeGestureInterpreter.onSwipeUp(
+                                                context = ctx,
+                                                distanceDp = (-total) / density.density,
+                                            ),
+                                        )
+                                    } else if (total > 0f) {
+                                        currentOnGesture(
+                                            HomeGestureInterpreter.onSwipeDown(
+                                                context = ctx,
+                                                startYDp = startY / density.density,
+                                                distanceDp = total / density.density,
+                                                fromRightHalf = startX >= halfWidthPx,
+                                            ),
+                                        )
                                     }
                                     total = 0f
-                                    upHoldConsumed = false
                                 },
-                                onDragCancel = {
-                                    total = 0f
-                                    upHoldCandidate = false
-                                    upHoldConsumed = false
-                                },
+                                onDragCancel = { total = 0f },
                             )
                         },
                 ) {
@@ -564,29 +493,8 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 2.dp),
                     )
 
-                    if (threeButtonNav) {
-                        AndleNavBar(
-                            onBack = {
-                                when {
-                                    shadeOpen -> shadeOpen = false
-                                    showRecents -> showRecents = false
-                                    state.openFolderId != null -> viewModel.closeFolder()
-                                    state.editMode -> viewModel.setEditMode(false)
-                                    else -> Unit
-                                }
-                            },
-                            onHome = {
-                                shadeOpen = false
-                                showRecents = false
-                                viewModel.closeFolder()
-                                viewModel.setEditMode(false)
-                                scope.launch { pagerState.animateScrollToPage(0) }
-                            },
-                            onRecents = { showRecents = true },
-                        )
-                    } else {
-                        GestureHintBar()
-                    }
+                    // Android's system navigation stays in charge: Andle draws no Back, Home or
+                    // Recents controls and no gesture hint of its own.
                 }
             }
         }
@@ -603,29 +511,28 @@ fun HomeScreen(
             ) + fadeOut(tween(AndleMotion.millis(140, motionScale))),
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                NotificationShadePanel(
-                    status = state.status,
+            when (panel) {
+                HomePanel.NOTIFICATIONS -> NotificationCentrePanel(
                     prefs = state.prefs,
+                    onOpenControlCentre = { panel = HomePanel.CONTROL },
                     onOpenSettings = {
-                        shadeOpen = false
+                        panel = null
                         onOpenSettings()
                     },
+                    onClose = { panel = null },
                     modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
                 )
-                Surface(
-                    onClick = { shadeOpen = false },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                    shape = RoundedCornerShape(50),
-                    color = scheme.primary,
-                    contentColor = scheme.onPrimary,
-                ) {
-                    Text(
-                        text = "Close panel",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-                    )
-                }
+                HomePanel.CONTROL -> ControlCentrePanel(
+                    notificationCount = state.notificationCount,
+                    onOpenNotifications = { panel = HomePanel.NOTIFICATIONS },
+                    onOpenSettings = {
+                        panel = null
+                        onOpenSettings()
+                    },
+                    onClose = { panel = null },
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                )
+                null -> Unit
             }
         }
 
@@ -652,29 +559,6 @@ fun HomeScreen(
                 },
                 onRename = { renameFolder = state.openFolder },
                 onDeleteFolder = { state.openFolderId?.let(viewModel::deleteFolder) },
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showRecents,
-            enter = fadeIn(tween(AndleMotion.millis(160, motionScale))) +
-                slideInVertically(tween(AndleMotion.millis(220, motionScale))) { it / 10 },
-            exit = fadeOut(tween(AndleMotion.millis(140, motionScale))),
-        ) {
-            RecentsOverlay(
-                recents = state.recents,
-                appRepository = appRepository,
-                iconPackKey = state.prefs.iconPackPackage,
-                hasUsageAccess = state.hasUsageAccess,
-                onOpenApp = { key ->
-                    showRecents = false
-                    viewModel.launchApp(key)
-                },
-                onOpenUsageAccess = {
-                    showRecents = false
-                    onOpenSettings()
-                },
-                onClose = { showRecents = false },
             )
         }
 
@@ -750,6 +634,7 @@ fun HomeScreen(
             apps = state.apps,
             appRepository = appRepository,
             iconPackKey = state.prefs.iconPackPackage,
+            checkSupport = viewModel::splitCapability,
             onStart = viewModel::startSplitScreen,
             onDismiss = { showSplit = false },
         )
@@ -834,3 +719,6 @@ fun HomeScreen(
 }
 
 private fun availableWidthForWeather(width: androidx.compose.ui.unit.Dp): Boolean = width >= 300.dp
+
+/** The two independent panels the Home screen can show. */
+private enum class HomePanel { NOTIFICATIONS, CONTROL }

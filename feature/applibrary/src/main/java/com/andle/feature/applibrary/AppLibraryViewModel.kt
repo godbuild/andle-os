@@ -29,6 +29,52 @@ data class CategoryGroup(val category: AppCategory, val apps: List<InstalledApp>
 
 data class AlphabetSection(val letter: Char, val apps: List<InstalledApp>)
 
+/** A row of the App Library home list, so the screen and the A–Z index share one layout model. */
+sealed interface LibraryRow {
+    data class Header(val title: String, val subtitle: String? = null) : LibraryRow
+    data class AppGrid(val apps: List<InstalledApp>) : LibraryRow
+    data class RecentEmpty(val hasUsageAccess: Boolean) : LibraryRow
+    data class CategoryRow(val groups: List<CategoryGroup>) : LibraryRow
+    data class LetterHeader(val letter: Char) : LibraryRow
+    data object Loading : LibraryRow
+}
+
+/**
+ * Builds the App Library rows: suggestions, recently used, category cards and the alphabetical
+ * A–Z listing — the alphabetical organisation and A–Z navigation are preserved even though the
+ * search field now sits at the bottom of the screen.
+ */
+fun buildLibraryRows(state: AppLibraryUiState): List<LibraryRow> = buildList {
+    if (state.prefs.showSuggestionsInLibrary && state.suggestions.isNotEmpty()) {
+        add(LibraryRow.Header("Suggestions", "Local picks based on your usage and the time of day"))
+        state.suggestions.take(4).chunked(4).forEach { add(LibraryRow.AppGrid(it)) }
+    }
+    if (state.prefs.showRecentsRowInLibrary) {
+        add(LibraryRow.Header("Recently used"))
+        if (state.recentApps.isNotEmpty()) {
+            state.recentApps.take(8).chunked(4).forEach { add(LibraryRow.AppGrid(it)) }
+        } else {
+            add(LibraryRow.RecentEmpty(state.hasUsageAccess))
+        }
+    }
+    if (state.groups.isNotEmpty()) {
+        add(LibraryRow.Header("Categories", "Grouped on this device. Long-press any app to correct its category."))
+        state.groups.chunked(2).forEach { add(LibraryRow.CategoryRow(it)) }
+    }
+    if (state.alphabetical.isNotEmpty()) {
+        add(LibraryRow.Header("All apps", "${state.alphabetical.sumOf { it.apps.size }} apps installed"))
+        state.alphabetical.forEach { section ->
+            add(LibraryRow.LetterHeader(section.letter))
+            section.apps.chunked(4).forEach { add(LibraryRow.AppGrid(it)) }
+        }
+    }
+    if (!state.loaded) add(LibraryRow.Loading)
+}
+
+/** Maps each letter header to its position in [buildLibraryRows] for the A–Z index rail. */
+fun libraryLetterIndex(rows: List<LibraryRow>): Map<Char, Int> =
+    rows.mapIndexedNotNull { index, row -> if (row is LibraryRow.LetterHeader) row.letter to index else null }.toMap()
+
 data class AppLibraryUiState(
     val loaded: Boolean = false,
     val query: String = "",

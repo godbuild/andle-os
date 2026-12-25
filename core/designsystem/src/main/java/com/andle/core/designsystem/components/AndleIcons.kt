@@ -346,4 +346,141 @@ object AndleIcons {
             lineTo(14.4f, 12.2f)
         }
     }
+
+    /** Three sliders: opens the Control Centre. */
+    val Controls: ImageVector = buildIcon("Controls") {
+        stroke(2f) {
+            moveTo(4f, 7f); lineTo(20f, 7f)
+            moveTo(4f, 12f); lineTo(20f, 12f)
+            moveTo(4f, 17f); lineTo(20f, 17f)
+        }
+        fill {
+            circle(9f, 7f, 2.1f)
+            circle(15.4f, 12f, 2.1f)
+            circle(8.2f, 17f, 2.1f)
+        }
+    }
+
+    /** Dynamic Port pill. */
+    val Island: ImageVector = buildIcon("Island") {
+        stroke(2f) {
+            moveTo(4.5f, 9f)
+            quadTo(4.5f, 5.5f, 8f, 5.5f)
+            lineTo(16f, 5.5f)
+            quadTo(19.5f, 5.5f, 19.5f, 9f)
+            lineTo(19.5f, 10.5f)
+            quadTo(19.5f, 14f, 16f, 14f)
+            lineTo(8f, 14f)
+            quadTo(4.5f, 14f, 4.5f, 10.5f)
+            close()
+            moveTo(8.6f, 18.6f)
+            lineTo(15.4f, 18.6f)
+        }
+        fill { circle(16f, 9.8f, 1.5f) }
+    }
+
+    val Timer: ImageVector = buildIcon("Timer") {
+        stroke(2f) {
+            moveTo(5f, 13f)
+            arcToRelative(7f, 7f, 0f, true, false, 14f, 0f)
+            arcToRelative(7f, 7f, 0f, true, false, -14f, 0f)
+            close()
+            moveTo(12f, 9.2f); lineTo(12f, 13f); lineTo(14.6f, 14.8f)
+            moveTo(9.6f, 3.2f); lineTo(14.4f, 3.2f)
+            moveTo(18.4f, 5.8f); lineTo(19.8f, 4.4f)
+        }
+    }
+
+    val Stopwatch: ImageVector = buildIcon("Stopwatch") {
+        stroke(2f) {
+            moveTo(5f, 13.5f)
+            arcToRelative(7f, 7f, 0f, true, false, 14f, 0f)
+            arcToRelative(7f, 7f, 0f, true, false, -14f, 0f)
+            close()
+            moveTo(12f, 13.5f); lineTo(12f, 9.6f)
+            moveTo(10f, 2.8f); lineTo(14f, 2.8f)
+            moveTo(18.6f, 6.4f); lineTo(20f, 5f)
+        }
+    }
+
+    val Record: ImageVector = buildIcon("Record") {
+        stroke(2f) {
+            moveTo(4.5f, 12f)
+            arcToRelative(7.5f, 7.5f, 0f, true, false, 15f, 0f)
+            arcToRelative(7.5f, 7.5f, 0f, true, false, -15f, 0f)
+            close()
+        }
+        fill { circle(12f, 12f, 3.2f) }
+    }
+
+    val Hotspot: ImageVector = buildIcon("Hotspot") {
+        stroke(2f) {
+            moveTo(8.4f, 10f)
+            quadTo(12f, 6.6f, 15.6f, 10f)
+            moveTo(5.6f, 7f)
+            quadTo(12f, 1.4f, 18.4f, 7f)
+            moveTo(12f, 12.5f); lineTo(12f, 21f)
+        }
+        fill { circle(12f, 13.6f, 2.1f) }
+    }
+
+    val Bolt: ImageVector = buildIcon("Bolt") {
+        fill {
+            moveTo(13.2f, 2.4f)
+            lineTo(5.4f, 13.6f)
+            lineTo(11f, 13.6f)
+            lineTo(10f, 21.6f)
+            lineTo(18.6f, 9.8f)
+            lineTo(12.8f, 9.8f)
+            close()
+        }
+    }
+
+    val Unlock: ImageVector = buildIcon("Unlock") {
+        stroke(2f) {
+            moveTo(6f, 11f); lineTo(18f, 11f)
+            quadTo(19.5f, 11f, 19.5f, 12.5f); lineTo(19.5f, 19f)
+            quadTo(19.5f, 20.5f, 18f, 20.5f); lineTo(6f, 20.5f)
+            quadTo(4.5f, 20.5f, 4.5f, 19f); lineTo(4.5f, 12.5f)
+            quadTo(4.5f, 11f, 6f, 11f); close()
+            moveTo(8f, 11f); lineTo(8f, 7.5f)
+            quadTo(8f, 4.2f, 12f, 4.2f)
+            quadTo(15f, 4.2f, 15.6f, 6.4f)
+        }
+        fill { circle(12f, 15.6f, 1.5f) }
+    }
+
+    val Phone: ImageVector = buildIcon("Phone") {
+        stroke(2f) {
+            moveTo(5f, 4.5f); lineTo(9f, 4f); lineTo(10.6f, 8.4f); lineTo(8.4f, 10f)
+            quadTo(9.8f, 13.2f, 13f, 15.4f); lineTo(15f, 13.2f); lineTo(19.6f, 15f); lineTo(19f, 19.2f)
+            quadTo(11.2f, 19.5f, 6.6f, 14.4f)
+            quadTo(3.8f, 10f, 5f, 4.5f)
+            close()
+        }
+    }
+
+    val Leaf: ImageVector = buildIcon("Leaf") {
+        stroke(2f) {
+            moveTo(5f, 19f)
+            quadTo(5f, 6f, 19f, 5f)
+            quadTo(19f, 18f, 8f, 19f)
+            moveTo(6f, 18f); lineTo(14f, 10f)
+        }
+    }
+
+    val Pause: ImageVector = buildIcon("Pause") {
+        fill {
+            rect(6.5f, 5f, 10.5f, 19f)
+            rect(13.5f, 5f, 17.5f, 19f)
+        }
+    }
+
+    val Refresh: ImageVector = buildIcon("Refresh") {
+        stroke(2f) {
+            moveTo(19f, 12f)
+            arcToRelative(7f, 7f, 0f, true, true, -2.2f, 5.1f)
+            moveTo(19.4f, 6.6f); lineTo(19f, 12f); lineTo(13.8f, 10.6f)
+        }
+    }
 }
