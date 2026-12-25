@@ -1,99 +1,234 @@
 # Andle OS
 
-A native Android launcher and customization environment for Android 10+ (API 29). Built with Kotlin, Jetpack Compose and Material 3. Installable APK, package `com.andle.launcher`.
+**Andle OS** is a native Android launcher and customization environment: a complete home screen, real Android widgets, a rotating Smart Stack, an App Library, an Andle notification and quick-settings panel, a floating Side Dock, a theme engine with its own identity, a 11-part Settings app and a first-run Setup Assistant.
 
-Andle OS combines an iOS-style home screen interaction model (rounded-square icons, glass dock, Smart Stack, gesture/three-button navigation), HiOS-style colourful settings, and a theme engine with its own identity — deep navy `#172C48`, primary blue `#3976C6`, light blue `#A9C7F3` and soft background `#F1F4FA` in the default *Andle* palette.
+It is a real installable Android application (Kotlin + Jetpack Compose + Material 3), not a mock-up or a web wrapper. It can be selected as the default Home app, hosts real widgets with `AppWidgetHost`, reads real device state, and stores all configuration locally.
 
-## What is implemented
+| | |
+|---|---|
+| Product name | Andle OS |
+| Application ID / package | `com.andle.launcher` |
+| Version | 1.0.0 (versionCode 1) |
+| Minimum Android | Android 10 (API 29) |
+| Target / compile SDK | Android 16 (API 36) |
+| Language | Kotlin 2.2 · Jetpack Compose · Material 3 |
+| Build system | Gradle 8.14 Kotlin DSL + Version Catalog (`gradle/libs.versions.toml`) |
+| Default palette | Deep navy `#172C48` · Primary blue `#3976C6` · Light blue `#A9C7F3` · Background `#F1F4FA` |
 
-**Home screen**
-- Andle status bar (time left; signal, Wi-Fi and battery right; battery percentage inside the icon), date & time, weather widget, Smart Stack, adaptive suggestion strip, grid pages, glass dock and navigation controls.
-- Long-press edit mode: drag/rearrange icons, create and rename folders, remove apps from home without uninstalling, move apps between pages, add/remove/reorder pages, add and manage supported Android widgets.
-- Icon size, grid columns, fixed or automatic rows, horizontal/vertical spacing, labels, folder style, dock shortcuts — all persisted.
-- Icons loaded from PackageManager, with compatible ADW-style icon pack support (`IconPackManager`).
+---
 
-**Widgets**
-- Real Android widget hosting via `AppWidgetHost` / `AppWidgetManager` (`WidgetHostManager`, `HostedWidget`), with picker, placement, resize metadata and removal.
-- Built-in Andle widgets: date & time, weather, calendar, battery, Smart Stack.
-- Smart Stack: reorderable cards, per-card enable/disable, optional timer rotation (15 min / 30 min / 1 h), glass or solid style.
+## 1. Quick start on Windows
 
-**App Library & suggestions**
-- Search, alphabetical list, automatic categories (Social, Productivity, Entertainment, Games, Education, Finance, Utilities, Photography, Communication, Other), recents row and suggestions row. Manual category corrections persist and win over automatic classification.
-- Suggestions use local usage signals (`UsageStatsManager`, only when granted) plus time of day; all local, no network.
+### With Android Studio (recommended)
 
-**Andle Panel**
-- In-launcher pull-down panel with notifications (`NotificationListenerService` with explicit authorization: list, expandable, dismiss, clear all, per-app grouping, session-only history) and quick settings (Wi-Fi, Bluetooth, airplane mode, brightness, battery, sound, auto-rotate, mobile network, device settings). Where Android does not allow direct control, the tile opens the matching system screen.
+1. Install **Android Studio** (a version that ships Android Gradle Plugin 8.13 or newer, bundled JDK 17/21).
+2. In the Android SDK Manager install **Android SDK Platform 36** and **Build-Tools 36.0.0**.
+3. Choose **File → Open…** and select the project folder (the one containing `settings.gradle.kts`).
+4. Wait for Gradle Sync to finish. The project uses the Gradle wrapper (Gradle 8.14.9) and downloads dependencies from Google Maven and Maven Central.
+5. Connect a physical Android 10+ phone with USB debugging enabled, or start an emulator.
+6. Press **Run ▶** to install the debug build, or open the **Build → Build APK(s)** menu.
 
-**Side Dock**
-- One floating edge handle (left **or** right), enabled by the user, hosted by `SideDockService` as a foreground service with a normal `SYSTEM_ALERT_WINDOW` overlay. Tap to open, tap outside/Back/launch closes. Configurable size, transparency, edge sensitivity, shortcuts order.
+### From PowerShell
 
-**Navigation & multi-window**
-- Andle gestures (swipe up → App Library, swipe up & hold → Andle Recents, swipe down on header → panel) or original Andle three-button controls (Back / Home / Recents).
-- Andle split-screen chooser that starts Android's supported split-screen / multi-window intents where available.
+```powershell
+# Use the JDK bundled with Android Studio (or any JDK 17+)
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
-**Settings** — 11 sections with a search bar and live previews: Appearance & Themes (4 palettes, light/dark/system, wallpaper colour extraction, font, transparency, icon packs, saved themes, theme export/import via backup), Home Screen & Icons, Widgets & Smart Stack, Side Dock, Status Bar, Navigation & Gestures, Notifications & Quick Settings, App Library & Search, Privacy & Permissions dashboard, Backup & Restore (SAF document picker, JSON), About Andle OS.
+# Debug APK -> app\build\outputs\apk\debug\app-debug.apk
+.\gradlew.bat :app:assembleDebug
 
-**Setup assistant** — 9-step first-launch wizard: welcome, default launcher role, notification access, overlay access, usage access, navigation mode, appearance, home screen layout, completion. Every optional permission can be skipped and is revisited from Settings; progress is saved.
+# Release APK -> app\build\outputs\apk\release\app-release.apk
+.\gradlew.bat :app:assembleRelease
 
-**Data** — Jetpack DataStore preferences, Room database (pages, items, folders, dock shortcuts, saved themes, widget config, category corrections — schema exported under `core/data/schemas`), kotlinx.serialization JSON backup.
-
-## Honest platform limits
-
-Andle is a normal, installable third-party launcher and does not use privileged APIs, hidden APIs or accessibility services to bypass restrictions. Consequently:
-- The **system** status bar, notification shade, lock screen, system Recents and system navigation in other apps stay under Android's control. Andle's status bar, panel, Recents and navigation act on the Andle home screen only (and the Recents overlay uses supported activity launches).
-- Andle hosts widgets only while it is the default Home app.
-- Third-party widget internal state is not part of backups; widgets may need re-adding after restore.
-- Release builds are unsigned debug-style artifacts unless you configure your own signing key.
-
-## Privacy
-
-Settings and layouts stay on the device. Notification contents are held in memory only. Usage data is read on demand and never uploaded. The only network use is the optional weather widget (Open-Meteo, using the city you type). Backups are written only where you choose through Android's document picker.
-
-## Project layout
-
-```
-app                     Single activity, NavHost (home / settings / settings/{section} / app library / setup), manifest, launcher icon
-core:common             Models, grid math, category classifier, suggestion engine, backup format (+ JVM tests)
-core:designsystem       Andle theme engine (palettes, light/dark, fonts), tokens, shared components & icons
-core:data               Room database, repositories, DataStore preferences
-platform:android        Android-specific services: app & icon-pack repos, usage stats, notifications, Side Dock service, widget host, permissions, system controls, wallpaper palette, weather, split-screen
-feature:home            Home screen, pages, overlays (edit mode, panel, split-screen, recents), status bar, navigation
-feature:applibrary      App Library, search, folders, icon loading
-feature:settings        Settings shell and all 11 sections
-feature:widgets         Smart Stack, built-in widgets, hosted widget, widget picker
-feature:notifications   Panel view model and UI
-feature:sidedock        Side Dock configuration UI
-feature:setup           Setup assistant
+# Install on a connected device
+adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-(Suggested modules such as `feature:search`, `feature:themes`, `feature:navigation` etc. live inside the modules above; `core:database` and `core:datastore` are merged into `core:data`.)
-
-## Build
-
-Requirements: JDK 17+, Android SDK with platform 36, Gradle wrapper 8.14.9 (AGP 8.13.2, Kotlin 2.2.21, Compose BOM 2025.12.01).
-
-```bash
-# from the repository root
-./gradlew :app:assembleDebug
-# APK -> app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-Or open the folder in Android Studio (Ladybug or newer) and run the `app` configuration on a device or emulator with API 29+.
+> **Release signing:** the `release` build type is signed with the local debug keystore so the APK installs directly for evaluation (and `isMinifyEnabled` is off so nothing is stripped). Replace `signingConfig` in `app/build.gradle.kts` with your own release keystore before distributing Andle OS publicly.
 
 ### Tests
 
-```bash
-./gradlew testDebugUnitTest            # 17 JVM tests: core:common (14) + feature:applibrary (3)
-./gradlew connectedDebugAndroidTest    # Compose UI test AndleSwitchRowTest (needs a device/emulator)
+```powershell
+# JVM unit tests (classification, grid math, suggestions, backup JSON, App Library view model)
+.\gradlew.bat :core:common:test :feature:applibrary:testDebugUnitTest
+
+# Instrumented Compose UI test (needs a connected device or emulator)
+.\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-## First run
+---
 
-1. Launch **Andle OS** and complete the Setup Assistant. On the default-launcher step Android's own Home chooser opens — pick Andle OS.
-2. Optional: grant notification access, display over other apps (Side Dock), usage access (suggestions). Each is explained first and can be skipped.
-3. Long-press the home screen to edit layout and widgets. Swipe down on the clock/weather header to open the Andle Panel — its Settings tile (and the "Andle Settings" shortcut in the panel) opens Andle Settings. Swipe up to open the App Library.
+## 2. First launch
 
-## License
+1. Tap **Andle OS** in your app drawer to open the Setup Assistant (or pick it from *Andle Settings → About → Setup Assistant*).
+2. Step through the nine wizard screens: Welcome → Default launcher → Notification access → Overlay access → Usage access → Navigation → Appearance → Home configuration → Done. Every permission step explains what the permission is for, shows its live status and can be **skipped**.
+3. Choose **Andle OS** on Android's own Home app screen. The Home role request uses `RoleManager.ROLE_HOME` on Android 10+.
+4. Tap **Open Andle home**. Press Home (or swipe up) and choose Andle OS as the default Home app if you have not already.
 
-See [LICENSE](LICENSE).
+Andle OS never grants or assumes a permission silently, never bypasses Android's permission screens and stays fully usable when optional permissions are denied.
+
+---
+
+## 3. What is included
+
+### Home screen
+- Status bar with **time on the left** and **mobile signal, Wi-Fi and battery on the right**; battery percentage is drawn **inside the battery icon** by default and can be switched off (the icon stays visible). All values come from real device state (`BatteryManager`, `TelephonyManager`, `ConnectivityManager`, `Settings.Global`).
+- Date & time widget (stacked or inline), Weather widget and the Smart Stack above the app grid.
+- Adaptive app grid: **icon size 40–76 dp** (really changes the rendered icon dimensions), **grid columns 3–6**, automatic or fixed rows, independent horizontal and vertical spacing, label toggle, rounded-square icons loaded from `PackageManager` or a compatible ADL/ADW-style icon pack.
+- Multiple home pages with page indicator; **long-press edit mode** with drag-to-reorder (real-time tile swapping), resizeable hosted widgets, widget removal, folder creation/renaming and member management, adding/removing apps, dock management, page management and removal of apps from the home screen without uninstalling them.
+- Folders (glass / solid / outlined) with a full folder panel and an "add apps" picker.
+- Glass dock with configurable shortcuts and optional labels.
+- Suggestion row computed on-device from launch counts, recency and time of day.
+- Swipe down on the clock/weather header to open the **Andle Panel** (quick settings + notifications).
+- Navigation: **Andle gestures** (swipe up = App Library, swipe up & hold = Andle Recents, swipe down on header = Andle Panel) or **Andle three buttons** (original Back, Home and Recents shapes drawn in the dock area with press animation).
+- **Split-screen launcher** (from edit mode → Split screen): choose two apps and request adjacent launch with `ActivityOptions.setLaunchBounds` + `FLAG_ACTIVITY_LAUNCH_ADJACENT`, falling back to sequential launch when the device or app does not support split-screen.
+
+### Widgets and Smart Stack
+- **Real widget hosting** via `AppWidgetHost` / `AppWidgetManager` / `AppWidgetHostView`: browse installed providers, bind, place, size, move, remove, persist placement in Room and clean up the host id on removal. Binding only succeeds while Andle OS is the default launcher; otherwise a clear explanation is shown.
+- Original Andle widgets: **date & time, weather, calendar, battery, Smart Stack**.
+- Smart Stack: swipe or tap through enabled cards, **auto-rotation** (off / 15 min / 30 min / hourly), glass or solid appearance, and a **card order editor** in Settings (persisted in `smartStackOrder`).
+- Weather uses Open-Meteo with no location permission: you type a city, a `WorkManager` job refreshes every 30 minutes when a network is available and the last forecast is cached for offline display.
+
+### App Library and search
+- Automatic categorisation into Social, Productivity, Entertainment, Games, Education, Finance, Utilities, Photography, Communication and Other (package/label/platform-category classifier in `core:common`).
+- Search bar, category cards with app previews, category detail lists, alphabetical index, recent apps row, suggested apps row, app actions (open, app info, uninstall, **correct category** — corrections persist in Room and always win), all updating live when packages are installed, changed or removed.
+
+### Andle Panel (notifications + quick settings)
+- `NotificationListenerService` used only after explicit user authorization; active notifications held **in memory only**.
+- Groups by app (toggle), expandable big-text, inline reply-free actions, dismiss, clear all, media-style notification controls, session history, app badges.
+- Quick settings: Wi-Fi, Bluetooth, Airplane mode, Auto-rotate, Brightness slider, Battery card, Sound, Mobile network, Device settings — direct control where Android allows it (`WRITE_SETTINGS` for brightness/rotation), otherwise documented shortcuts to Android's own panels/settings. Tile order is configurable in Settings.
+
+### Side Dock
+- One floating dock, **left or right** (never both), with a slim handle over other apps using a normal `TYPE_APPLICATION_OVERLAY` window and a foreground service (`FOREGROUND_SERVICE_SPECIAL_USE`).
+- Configurable shortcuts, dock width, opacity, handle visibility/size, edge sensitivity, auto-hide, enable switch. Tap handle → animated slide-in; tap outside or Back → closes; app launch → closes then launches.
+- Requested only with `SYSTEM_ALERT_WINDOW`; **no accessibility service is used**. If overlay access is missing or revoked the service stops itself and the settings page explains why.
+
+### Andle Settings (11 categories, searchable)
+Appearance & Themes (mode, palette/accent, wallpaper colour extraction, fonts, transparency, icon packs, saved themes, live preview) · Home Screen & Icons (live preview, icon size, grid, spacing, labels, folders, dock, pages) · Widgets & Smart Stack (stack toggles, rotation, appearance, card order, weather city, suggestions row) · Side Dock · Status Bar · Navigation & Gestures · Notifications & Quick Settings · App Library & Search · Privacy & Permissions (dashboard with live status + shortcuts) · Backup & Restore · About Andle OS. Every switch is wired to the repository — there are no decorative controls.
+
+### Theme engine
+- Six built-in palettes (Andle Blue default, Harbor Teal, Ember Coral, Grove Green, Amber Dawn, Graphite) plus **wallpaper-derived palettes** encoded as `custom:<hex…>` from a locally sampled wallpaper thumbnail.
+- Light / Dark / Automatic modes, three font families (System, Editorial, Technical), global glass transparency, saved themes in Room `saved_themes`, live theme previews and immediate application across every screen.
+
+### Backup & restore
+- Export and import JSON through Android's Storage Access Framework (`CreateDocument` / `OpenDocument`).
+- Includes layout pages and items, folders, dock, saved themes, category corrections, Smart Stack order and all preferences. Excluded: notification contents, usage history and anything not needed to rebuild the launcher. Widget placement metadata is exported as skipped items and the UI tells you which widgets must be re-added.
+
+### Setup Assistant
+- Nine screens with progress, resume from saved step, live permission status on resume, skip support, default-Home role request, navigation choice, appearance choice (light/dark/auto/default Andle theme), home configuration (icon size, columns, labels, dock shortcuts) and completion.
+
+---
+
+## 4. Permissions and privacy
+
+| Permission | Why | Required? |
+|---|---|---|
+| Home role (`ROLE_HOME` via `RoleManager`) | Be the default launcher and host widgets | Required for launcher use |
+| `QUERY_ALL_PACKAGES` + `<queries>` | Enumerate launchable apps and icon packs | Required (launcher) |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Optional weather forecast and status bar Wi-Fi state | Optional |
+| `BIND_NOTIFICATION_LISTENER_SERVICE` (Notification access) | Show/dismiss notifications in the Andle Panel | Optional, user-granted in system settings |
+| `SYSTEM_ALERT_WINDOW` | Floating Side Dock handle over other apps | Optional |
+| `PACKAGE_USAGE_STATS` (Usage access) | Local suggestions, recent apps | Optional |
+| `WRITE_SETTINGS` | Direct brightness/auto-rotate tile control | Optional |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` | Side Dock foreground service notification | Only while Side Dock is enabled |
+
+Privacy rules implemented: settings in local DataStore, structured data in a local Room database, notifications kept in memory only, usage stats read on demand with only an in-memory snapshot (clearable from Settings), no analytics, no tracking, no upload of launcher data, least-privilege APIs only, and permission revocation is detected on resume.
+
+---
+
+## 5. Architecture
+
+```
+app                     com.andle.launcher — Hilt Application, single MainActivity,
+                        Compose Navigation host (Home, App Library, Settings, Setup)
+core:common             Pure Kotlin models, AppCategoryClassifier, GridMath, SuggestionEngine,
+                        AndleBackup serialization (+ JVM unit tests)
+core:designsystem       Theme engine (AndleTheme, palettes, light/dark schemes, typography),
+                        components (cards, glass, controls, dialogs, backdrop, Andle icons, logo)
+core:data               Room database (entities, DAOs, migrations v1→v2, schema export), DataStore
+                        preferences, repositories (Home, Category/Theme, Backup)
+platform:android        Android integration services: AppRepository + IconPackManager,
+                        UsageStatsRepository, NotificationListenerService + NotificationRepository,
+                        WidgetHostManager, SideDockService/Controller/views, PermissionRepository,
+                        SystemControls, SystemStatusRepository, Weather fetcher + WorkManager job,
+                        SplitScreenManager, WallpaperPaletteExtractor
+feature:home            HomeViewModel, HomeScreen, HomePages (pager, grid, drag, dock),
+                        HomeOverlays (folders, sheets, recents, split screen), HomeStatusBar, HomeNavBar
+feature:applibrary      AppLibraryViewModel + AppLibraryScreen (categories, search, corrections)
+feature:notifications   NotificationsViewModel + NotificationShadePanel
+feature:sidedock        SideDockViewModel + SideDockSettingsSection
+feature:widgets         AndleWidgets (clock, weather glyph, calendar, battery), SmartStackWidget,
+                        HostedWidget, WidgetPickerSheet/ViewModel
+feature:settings        SettingsViewModel + SettingsScreen/SettingsSections/SettingsPreviews
+                        (11 categories, search index, live previews)
+feature:setup           SetupViewModel + SetupScreen (9-step wizard)
+```
+
+- **Pattern:** MVVM + repository pattern, Hilt DI, Kotlin Coroutines and Flow, lifecycle-aware `collectAsStateWithLifecycle`, unidirectional state in each ViewModel.
+- **Separation:** all platform APIs live in `platform:android`; Compose UI never talks to system services directly except through repositories/view models. This is the seam for a future privileged AOSP build.
+- **Storage:** DataStore `andle_preferences` (typed `AndlePreferences` + `AndlePreferencesRepository`), Room `andle.db` v2 (`home_pages`, `home_items`, `folders`, `folder_apps`, `dock_shortcuts`, `saved_themes`, `widget_configurations`, `app_categories`, `user_category_corrections`) with `MIGRATION_1_2`, exported schema in `core/data/schemas`.
+- **Dependency injection:** Hilt modules `DataModule` and `PlatformModule`; `@AndroidEntryPoint` services (`SideDockService`, `AndleNotificationListenerService`) and `@HiltViewModel` view models.
+- **Background work:** one periodic `WorkManager` weather refresh; no polling loops, no permanent background services besides the optional Side Dock foreground service.
+
+### Dependencies (Gradle Version Catalog)
+AGP 8.13.2 · Kotlin 2.2.21 · KSP · Hilt 2.57.2 · Compose BOM 2025.12.01 (Material 3, Foundation, Animation, Material Icons Core) · Navigation Compose 2.9.5 · Lifecycle 2.9.4 · Activity Compose 1.11 · Room 2.8.4 · DataStore 1.1.7 · WorkManager 2.10.5 · Coil 3.3.0 · Kotlinx Coroutines 1.10.2 · Kotlinx Serialization JSON 1.9.0 · JUnit 4.13.2 · MockK 1.14.9 · AndroidX Test JUnit/Espresso · compileSdk/targetSdk 36 · minSdk 29 · Java 17 bytecode.
+
+---
+
+## 6. Android platform limits (documented, not faked)
+
+Andle OS is an ordinary, unprivileged APK. It deliberately does **not** use hidden APIs, accessibility services to bypass restrictions, or misleading permissions. Consequences:
+
+- **Lock screen:** Andle never replaces it; Android's lock screen stays in control.
+- **System status bar:** Android owns it globally. Andle draws its own iPhone-inspired bar only in its Home destination using real device values, and hides the system status bar icons for its own window only while that bar is shown. Swiping from the very top edge still opens the system shade; the Andle Panel opens by swiping down on the clock/weather header.
+- **Notification shade:** Android's shade cannot be replaced by a third-party app. The Andle Panel is an in-launcher panel using `NotificationListenerService` with user authorization.
+- **System navigation & Recents:** a third-party launcher cannot replace protected system navigation in other apps. Andle's gesture and three-button modes operate on the Andle home screen; **Andle Recents** is Andle's own recent-apps switcher using supported activity launches. Deeper replacement requires a privileged/AOSP build.
+- **Widgets:** binding requires Andle to be the default Home app; configurable widgets use their own configuration activities where the provider supports them.
+- **Split-screen:** requested with public multi-window APIs; devices/apps that do not support it fall back to sequential launch and the result is reported rather than promised.
+- **Side Dock:** requires overlay permission and shows an ongoing low-priority foreground notification while enabled (Android requirement).
+
+A future AOSP integration can swap the `platform:android` implementations for privileged ones while keeping every feature module unchanged.
+
+---
+
+## 7. Testing and verification
+
+Executed in the development environment (JDK 21 toolchain compiling to Java 17 bytecode, Android SDK Platform 36, Build-Tools 36.0.0):
+
+- `:core:common:test` — 14 tests: `AppCategoryClassifierTest` (3), `BackupJsonTest` (2), `GridMathTest` (5), `SuggestionEngineTest` (4) — all passing.
+- `:feature:applibrary:testDebugUnitTest` — `AppLibraryViewModelTest` (3 tests, MockK) — all passing.
+- `:app:compileDebugAndroidTestKotlin` — the Compose UI test (`AndleSwitchRowTest`) compiles.
+- `:app:assembleDebug` — successful; installable **app-debug.apk**.
+- `:app:assembleRelease` — successful with the debug-keystore evaluation signing; **app-release.apk**.
+- Manual verification on device/emulator is still recommended for permission flows, widget binding and OEM-specific behaviour (especially battery optimisation and overlay handling on Xiaomi/Huawei/TECNO devices). On-device tests: `.\gradlew.bat :app:connectedDebugAndroidTest`.
+
+Environment caveat: the build sandbox has 8 GB RAM and no emulator, so APKs were compiled and signed but not booted on a device here. The debug APK is ready for `adb install` or copying to a phone.
+
+---
+
+## 8. Repository layout
+
+```
+andle-os/
+├─ app/                  Android application module (manifest, MainActivity, navigation)
+├─ core/
+│  ├─ common/            models, classifier, grid math, suggestions, backup JSON (+ tests)
+│  ├─ designsystem/      theme engine, tokens, components, icons, logo
+│  └─ data/              Room, DataStore, repositories, schema exports
+├─ platform/android/     Android system integration services
+├─ feature/
+│  ├─ home/              launcher home screen
+│  ├─ applibrary/        App Library & search
+│  ├─ settings/          Andle Settings (11 categories)
+│  ├─ widgets/           Andle widgets + Smart Stack + AppWidgetHost hosting
+│  ├─ notifications/     Andle Panel
+│  ├─ sidedock/          Side Dock settings
+│  └─ setup/             Setup Assistant
+├─ gradle/libs.versions.toml
+├─ settings.gradle.kts
+└─ README.md
+```
+
+## 9. License
+
+See `LICENSE`. Andle OS uses open-source libraries (Kotlin, AndroidX, Jetpack Compose, Material 3, Hilt, Room, DataStore, Coroutines, kotlinx.serialization, Coil, WorkManager) under their respective licenses. Interface, icon set, theme engine and launcher logic are original to Andle; no other product's proprietary assets or source code are used.

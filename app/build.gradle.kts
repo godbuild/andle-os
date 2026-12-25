@@ -27,6 +27,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Evaluation builds are signed with the debug keystore so the release APK installs directly.
+            // Replace this with a dedicated release keystore before distributing Andle OS publicly.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
