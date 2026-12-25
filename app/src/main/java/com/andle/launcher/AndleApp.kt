@@ -1,0 +1,140 @@
+package com.andle.launcher
+
+import android.app.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.andle.core.common.model.ThemeMode
+import com.andle.core.designsystem.components.AndleLogo
+import com.andle.core.designsystem.theme.AndleTheme
+import com.andle.feature.applibrary.AppLibraryScreen
+import com.andle.feature.home.HomeScreen
+import com.andle.feature.settings.SettingsScreen
+import com.andle.feature.settings.SettingsSection
+import com.andle.feature.setup.SetupScreen
+import kotlinx.coroutines.flow.Flow
+
+@Composable
+fun AndleApp(
+    homeEvents: Flow<Unit>,
+    rootViewModel: RootViewModel = hiltViewModel(),
+) {
+    val prefs by rootViewModel.prefs.collectAsStateWithLifecycle()
+    val startDestination by rootViewModel.startDestination.collectAsStateWithLifecycle()
+    val themeMode = ThemeMode.fromKey(prefs.themeMode)
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    AndleTheme(
+        themeMode = themeMode,
+        paletteId = prefs.accentId,
+        fontId = prefs.fontId,
+        transparency = prefs.transparency,
+    ) {
+        val start = startDestination
+        if (start == null) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center,
+            ) {
+                AndleLogo(size = 76.dp, paletteId = prefs.accentId)
+            }
+            return@AndleTheme
+        }
+
+        val navController = rememberNavController()
+        val backStackEntry by navController.currentBackStackEntryAsState()
+        val route = backStackEntry?.destination?.route
+        val onHome = route == Routes.HOME
+        val view = LocalView.current
+
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            val lightSystemBars = !onHome && !dark
+            controller.isAppearanceLightStatusBars = lightSystemBars
+            controller.isAppearanceLightNavigationBars = lightSystemBars
+        }
+
+        LaunchedEffect(navController) {
+            homeEvents.collect {
+                if (rootViewModel.prefs.value.setupCompleted) {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+
+        NavHost(navController = navController, startDestination = start) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenAppLibrary = { navController.navigate(Routes.APP_LIBRARY) },
+                    onOpenWeatherSettings = { navController.navigate(Routes.settingsSection(SettingsSection.WIDGETS)) },
+                )
+            }
+            composable(Routes.APP_LIBRARY) {
+                AppLibraryScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    sectionName = null,
+                    onBack = { navController.popBackStack() },
+                    onOpenSection = { section -> navController.navigate(Routes.settingsSection(section)) },
+                    onOpenSetup = { navController.navigate(Routes.SETUP) },
+                )
+            }
+            composable(
+                route = Routes.SETTINGS_SECTION,
+                arguments = listOf(navArgument("section") { type = NavType.StringType }),
+            ) { entry ->
+                SettingsScreen(
+                    sectionName = entry.arguments?.getString("section"),
+                    onBack = { navController.popBackStack() },
+                    onOpenSection = { section -> navController.navigate(Routes.settingsSection(section)) },
+                    onOpenSetup = { navController.navigate(Routes.SETUP) },
+                )
+            }
+            composable(Routes.SETUP) {
+                SetupScreen(
+                    onOpenHome = {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                        }
+                    },
+                    onExit = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}

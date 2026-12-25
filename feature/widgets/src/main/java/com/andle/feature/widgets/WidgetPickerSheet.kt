@@ -1,0 +1,116 @@
+package com.andle.feature.widgets
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.andle.core.designsystem.components.AndleInfoNote
+import com.andle.core.designsystem.components.AndlePillButton
+import com.andle.core.designsystem.components.AndleIcons
+import com.andle.core.designsystem.components.IconTile
+import com.andle.core.designsystem.theme.AndleTheme
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WidgetPickerSheet(
+    pageId: Long,
+    columns: Int,
+    onDismiss: () -> Unit,
+    onWidgetAdded: () -> Unit = {},
+    viewModel: WidgetPickerViewModel = hiltViewModel(),
+) {
+    val providers by viewModel.providers.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Text(text = "Add a widget", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Widgets come from installed apps and are hosted with Android's AppWidgetHost.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            message?.let { text ->
+                AndleInfoNote(text = text)
+                Spacer(Modifier.height(8.dp))
+            }
+            if (providers.isEmpty()) {
+                AndleInfoNote(
+                    text = "No widget providers were found. Install an app that offers home screen widgets, then reopen this list.",
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(providers, key = { it.providerKey }) { provider ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.addWidget(
+                                        providerKey = provider.providerKey,
+                                        pageId = pageId,
+                                        columns = columns,
+                                        onAdded = onWidgetAdded,
+                                    )
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconTile(icon = AndleIcons.Widgets, tint = AndleTheme.colors.palette.primary)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = provider.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${provider.packageName} · min ${provider.minWidthDp}×${provider.minHeightDp} dp",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add ${provider.label}",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            AndlePillButton(text = "Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}

@@ -1,0 +1,291 @@
+package com.andle.core.data.repository
+
+import androidx.room.withTransaction
+import com.andle.core.common.model.AppFolder
+import com.andle.core.common.model.DockShortcut
+import com.andle.core.common.model.FolderStyle
+import com.andle.core.common.model.HomeItem
+import com.andle.core.common.model.HomeItemType
+import com.andle.core.common.model.HomeLayout
+import com.andle.core.common.model.HomePageItems
+import com.andle.core.common.model.InstalledApp
+import com.andle.core.data.db.AndleDatabase
+import com.andle.core.data.db.DockDao
+import com.andle.core.data.db.DockShortcutEntity
+import com.andle.core.data.db.FolderAppEntity
+import com.andle.core.data.db.FolderDao
+import com.andle.core.data.db.FolderEntity
+import com.andle.core.data.db.HomeDao
+import com.andle.core.data.db.HomeItemEntity
+import com.andle.core.data.db.HomePageEntity
+import com.andle.core.data.db.WidgetConfigurationEntity
+import com.andle.core.data.db.WidgetDao
+import com.andle.core.data.db.toModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class HomeItemDraft(
+    val type: HomeItemType,
+    val refId: String? = null,
+    val widgetId: Int? = null,
+    val colSpan: Int = 2,
+    val rowSpan: Int = 1,
+)
+
+@Singleton
+class HomeRepository @Inject constructor(
+    private val database: AndleDatabase,
+    private val homeDao: HomeDao,
+    private val folderDao: FolderDao,
+    private val dockDao: DockDao,
+    private val widgetDao: WidgetDao,
+) {
+    val layout: Flow<HomeLayout> = combine(
+        homeDao.pages(),
+        homeDao.items(),
+        folderDao.folders(),
+        folderDao.folderApps(),
+        dockDao.dock(),
+    ) { pages, items, folders, folderApps, dock ->
+        HomeLayout(
+            pages = pages.map { page ->
+                HomePageItems(
+                    page = page.toModel(),
+                    items = items.filter { it.pageId == page.id }.sortedBy { it.position }.map { it.toModel() },
+                )
+            },
+            folders = folders.associate { folder ->
+                val id = folder.id
+                id to folder.toModel(
+                    appKeys = folderApps.filter { it.folderId == id }.sortedBy { it.position }.map { it.appKey },
+                )
+            },
+            dock = dock.map { it.toModel() },
+        )
+    }.distinctUntilChanged()
+
+    suspend fun ensureInitialLayout(apps: List<InstalledApp>) {
+        database.withTransaction {
+            if (homeDao.pageCount() > 0) return@withTransaction
+            val pageId = homeDao.insertPage(HomePageEntity(pageIndex = 0))
+            val candidates = apps.filter { !it.isSystem }.ifEmpty { apps }
+                .sortedBy { it.label.lowercase() }
+                .take(20)
+            homeDao.insertItems(
+                candidates.mapIndexed { index, app ->
+                    HomeItemEntity(
+                        pageId = pageId,
+                        type = HomeItemType.APP.name,
+                        refId = app.appKey,
+                        position = index,
+                    )
+                },
+            )
+            if (dockDao.count() == 0) {
+                val dockApps = apps.filter { !it.isSystem }.ifEmpty { apps }
+                    .sortedBy { it.label.lowercase() }
+                    .take(4)
+                dockDao.insertAll(
+                    dockApps.mapIndexed { index, app ->
+                        DockShortcutEntity(position = index, appKey = app.appKey)
+                    },
+                )
+            }
+        }
+    }
+
+    suspend fun addPage(): Long = database.withTransaction {
+        val nextIndex = (homeDao.pagesOnce().maxOfOrNull { it.pageIndex } ?: -1) + 1
+        homeDao.insertPage(HomePageEntity(pageIndex = nextIndex))
+    }
+
+    suspend fun removePage(pageId: Long): Boolean = database.withTransaction {
+        val pages = homeDao.pagesOnce()
+        if (pages.size <= 1) return@withTransaction false
+        pages.firstOrNull { it.id == pageId }?.let { homeDao.deletePage(it) }
+        widgetDao.clearPage(pageId)
+        reindexPages()
+        true
+    }
+
+    suspend fun movePage(pageId: Long, toIndex: Int) = database.withTransaction {
+        val pages = homeDao.pagesOnce().toMutableList()
+        val from = pages.indexOfFirst { it.id == pageId }
+        if (from == -1) return@withTransaction
+        val page = pages.removeAt(from)
+        pages.add(toIndex.coerceIn(0, pages.size), page)
+        pages.forEachIndexed { index, item -> homeDao.updatePageIndex(item.id, index) }
+    }
+
+    private suspend fun reindexPages() {
+        homeDao.pagesOnce().forEachIndexed { index, page ->
+            if (page.pageIndex != index) homeDao.updatePageIndex(page.id, index)
+        }
+    }
+
+    suspend fun addAppToPage(pageId: Long, appKey: String): Boolean = database.withTransaction {
+        val items = homeDao.itemsForPage(pageId)
+        if (items.any { it.type == HomeItemType.APP.name && it.refId == appKey }) return@withTransaction false
+        val position = (items.maxOfOrNull { it.position } ?: -1) + 1
+        homeDao.insertItem(
+            HomeItemEntity(pageId = pageId, type = HomeItemType.APP.name, refId = appKey, position = position),
+        )
+        true
+    }
+
+    suspend fun removeItem(itemId: Long) = database.withTransaction {
+        val item = homeDao.itemById(itemId) ?: return@withTransaction
+        homeDao.deleteItem(itemId)
+        compactPage(item.pageId)
+    }
+
+    suspend fun savePageItems(pageId: Long, drafts: List<HomeItemDraft>) = database.withTransaction {
+        homeDao.clearPage(pageId)
+        homeDao.insertItems(
+            drafts.mapIndexed { index, draft ->
+                HomeItemEntity(
+                    pageId = pageId,
+                    type = draft.type.name,
+                    refId = draft.refId,
+                    position = index,
+                    colSpan = draft.colSpan,
+                    rowSpan = draft.rowSpan,
+                    widgetId = draft.widgetId,
+                )
+            },
+        )
+    }
+
+    suspend fun moveItem(itemId: Long, targetPageId: Long, targetPosition: Int) = database.withTransaction {
+        val item = homeDao.itemById(itemId) ?: return@withTransaction
+        homeDao.moveItem(itemId, targetPageId, targetPosition.coerceAtLeast(0))
+        compactPage(item.pageId)
+        if (targetPageId != item.pageId) compactPage(targetPageId)
+    }
+
+    private suspend fun compactPage(pageId: Long) {
+        homeDao.itemsForPage(pageId).forEachIndexed { index, item ->
+            if (item.position != index) homeDao.updateItem(item.copy(position = index))
+        }
+    }
+
+    suspend fun createFolder(name: String, style: FolderStyle, appKeys: List<String>, pageId: Long): Long =
+        database.withTransaction {
+            val folderId = folderDao.insertFolder(FolderEntity(name = name, style = style.name))
+            folderDao.insertFolderApps(
+                appKeys.distinct().mapIndexed { index, key -> FolderAppEntity(folderId, key, index) },
+            )
+            val position = (homeDao.itemsForPage(pageId).maxOfOrNull { it.position } ?: -1) + 1
+            homeDao.insertItem(
+                HomeItemEntity(
+                    pageId = pageId,
+                    type = HomeItemType.FOLDER.name,
+                    refId = folderId.toString(),
+                    position = position,
+                ),
+            )
+            folderId
+        }
+
+    suspend fun renameFolder(folderId: Long, name: String, style: FolderStyle? = null) {
+        val folder = folderDao.folder(folderId) ?: return
+        folderDao.updateFolder(folder.copy(name = name, style = style?.name ?: folder.style))
+    }
+
+    suspend fun addAppToFolder(folderId: Long, appKey: String): Boolean {
+        val existing = folderDao.appsInFolder(folderId)
+        if (existing.any { it.appKey == appKey }) return false
+        folderDao.insertFolderApps(listOf(FolderAppEntity(folderId, appKey, existing.size)))
+        return true
+    }
+
+    suspend fun removeAppFromFolder(folderId: Long, appKey: String) {
+        folderDao.removeApp(folderId, appKey)
+        folderDao.appsInFolder(folderId).forEachIndexed { index, app ->
+            if (app.position != index) {
+                folderDao.insertFolderApps(listOf(app.copy(position = index)))
+            }
+        }
+    }
+
+    suspend fun deleteFolder(folderId: Long) = database.withTransaction {
+        folderDao.folder(folderId)?.let { folderDao.deleteFolder(it) }
+        homeDao.deleteFolderItems(folderId.toString())
+    }
+
+    suspend fun saveDock(appKeys: List<String>) = database.withTransaction {
+        dockDao.clear()
+        dockDao.insertAll(appKeys.distinct().mapIndexed { index, key -> DockShortcutEntity(position = index, appKey = key) })
+    }
+
+    suspend fun addWidget(
+        pageId: Long,
+        appWidgetId: Int,
+        providerKey: String,
+        packageName: String,
+        label: String,
+        colSpan: Int,
+        rowSpan: Int,
+    ) = database.withTransaction {
+        val position = (homeDao.itemsForPage(pageId).maxOfOrNull { it.position } ?: -1) + 1
+        widgetDao.insert(
+            WidgetConfigurationEntity(
+                pageId = pageId,
+                appWidgetId = appWidgetId,
+                providerKey = providerKey,
+                packageName = packageName,
+                label = label,
+                colSpan = colSpan,
+                rowSpan = rowSpan,
+                position = position,
+            ),
+        )
+        homeDao.insertItem(
+            HomeItemEntity(
+                pageId = pageId,
+                type = HomeItemType.WIDGET.name,
+                refId = providerKey,
+                position = position,
+                colSpan = colSpan,
+                rowSpan = rowSpan,
+                widgetId = appWidgetId,
+            ),
+        )
+    }
+
+    suspend fun removeWidget(appWidgetId: Int) = database.withTransaction {
+        homeDao.itemsOnce().filter { it.widgetId == appWidgetId }.forEach { item ->
+            homeDao.deleteItem(item.id)
+            compactPage(item.pageId)
+        }
+        widgetDao.deleteByWidgetId(appWidgetId)
+    }
+
+    suspend fun resizeItem(itemId: Long, colSpan: Int, rowSpan: Int) {
+        homeDao.resizeItem(itemId, colSpan.coerceIn(2, 6), rowSpan.coerceIn(1, 4))
+    }
+
+    suspend fun savePageOrdering(pageId: Long, items: List<HomeItem>) {
+        savePageItems(
+            pageId = pageId,
+            drafts = items.map { item ->
+                HomeItemDraft(
+                    type = item.type,
+                    refId = item.refId,
+                    widgetId = item.widgetId,
+                    colSpan = item.colSpan,
+                    rowSpan = item.rowSpan,
+                )
+            },
+        )
+    }
+
+    suspend fun itemCount(pageId: Long): Int = homeDao.itemCount(pageId)
+
+    suspend fun pagesCount(): Int = homeDao.pageCount()
+
+    suspend fun itemsOnce(): List<HomeItemEntity> = homeDao.itemsOnce()
+}

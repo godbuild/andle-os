@@ -1,0 +1,231 @@
+package com.andle.feature.widgets
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.andle.core.designsystem.components.GlassCard
+import com.andle.core.designsystem.theme.AndleTheme
+import com.andle.platform.model.SystemStatus
+import com.andle.platform.model.WeatherSnapshot
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+data class SmartStackConfig(
+    val rotationSeconds: Int = 1800,
+    val showClock: Boolean = true,
+    val showWeather: Boolean = true,
+    val showCalendar: Boolean = true,
+    val showBattery: Boolean = true,
+    val solid: Boolean = false,
+    val order: String = "clock,weather,calendar,battery",
+) {
+    val cardCount: Int
+        get() = listOf(showClock, showWeather, showCalendar, showBattery).count { it }
+
+    /** Cards in user order; unknown keys are ignored and defaults are appended. */
+    fun orderedCards(): List<SmartCard> {
+        val configured = order.split(',').mapNotNull { key ->
+            when (key.trim()) {
+                "clock" -> SmartCard.CLOCK
+                "weather" -> SmartCard.WEATHER
+                "calendar" -> SmartCard.CALENDAR
+                "battery" -> SmartCard.BATTERY
+                else -> null
+            }
+        }
+        val all = configured + SmartCard.entries.filterNot { it in configured }
+        return all.filter { card ->
+            when (card) {
+                SmartCard.CLOCK -> showClock
+                SmartCard.WEATHER -> showWeather
+                SmartCard.CALENDAR -> showCalendar
+                SmartCard.BATTERY -> showBattery
+            }
+        }.distinct()
+    }
+}
+
+enum class SmartCard { CLOCK, WEATHER, CALENDAR, BATTERY }
+
+/**
+ * Smart Stack: a glass deck of Andle widgets. Swipe vertically or tap to cycle; it can rotate
+ * automatically on a configurable interval.
+ */
+@Composable
+fun SmartStackWidget(
+    status: SystemStatus,
+    weather: WeatherSnapshot?,
+    config: SmartStackConfig,
+    modifier: Modifier = Modifier,
+    onOpenWeatherSettings: (() -> Unit)? = null,
+) {
+    val cards = config.orderedCards()
+    if (cards.isEmpty()) return
+    val colors = AndleTheme.colors
+    var index by remember { mutableIntStateOf(0) }
+    val safeIndex = index.coerceIn(0, cards.lastIndex)
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(config.rotationSeconds, cards.size) {
+        if (config.rotationSeconds > 0 && cards.size > 1) {
+            while (true) {
+                delay(config.rotationSeconds * 1000L)
+                index = (index + 1) % cards.size
+            }
+        }
+    }
+
+    GlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(108.dp)
+            .pointerInput(cards.size) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onVerticalDrag = { change, amount ->
+                        change.consume()
+                        dragAccum += amount
+                    },
+                    onDragEnd = {
+                        if (dragAccum < -24f) {
+                            index = (safeIndex + 1) % cards.size
+                        } else if (dragAccum > 24f) {
+                            index = (safeIndex - 1 + cards.size) % cards.size
+                        }
+                        dragAccum = 0f
+                    },
+                    onDragCancel = { dragAccum = 0f },
+                )
+            }
+            .clickable { index = (safeIndex + 1) % cards.size },
+        strong = config.solid,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        AnimatedContent(
+            targetState = safeIndex,
+            transitionSpec = {
+                (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
+            },
+            label = "smartStackCard",
+        ) { current ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (cards[current]) {
+                    SmartCard.CLOCK -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        ClockDateWidget(
+                            status = status,
+                            style = com.andle.core.common.model.ClockStyle.INLINE,
+                            contentColor = colors.onWallpaper,
+                            shadowed = false,
+                        )
+                    }
+                    SmartCard.WEATHER -> {
+                        if (weather != null && weather.isValid) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                WeatherGlyph(weather.kind, colors.onWallpaper, Modifier.size(40.dp))
+                                Column {
+                                    Text(
+                                        text = "${weather.temperatureC.roundToInt()}°  ${weather.description}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.onWallpaper,
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append(weather.city)
+                                            if (!weather.highC.isNaN() && !weather.lowC.isNaN()) {
+                                                append("  H ${weather.highC.roundToInt()}° · L ${weather.lowC.roundToInt()}°")
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onWallpaper.copy(alpha = 0.84f),
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable(enabled = onOpenWeatherSettings != null) { onOpenWeatherSettings?.invoke() },
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text("Weather", style = MaterialTheme.typography.titleLarge, color = colors.onWallpaper)
+                                Text(
+                                    text = "Tap to choose a city for the forecast",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onWallpaper.copy(alpha = 0.84f),
+                                )
+                            }
+                        }
+                    }
+                    SmartCard.CALENDAR -> CalendarWidget(
+                        todayMillis = status.timeMillis,
+                        contentColor = colors.onWallpaper,
+                        compact = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    SmartCard.BATTERY -> BatteryWidget(
+                        level = status.batteryLevel,
+                        charging = status.isCharging,
+                        contentColor = colors.onWallpaper,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                if (cards.size > 1) {
+                    Column(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        cards.indices.forEach { i ->
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .size(if (i == safeIndex) 7.dp else 5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (i == safeIndex) colors.onWallpaper else colors.onWallpaper.copy(alpha = 0.38f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
