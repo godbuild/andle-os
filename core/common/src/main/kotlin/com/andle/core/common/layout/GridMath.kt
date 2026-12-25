@@ -27,6 +27,8 @@ object GridMath {
     const val LABEL_HEIGHT_DP = 20f
     const val MIN_ICON_DP = 36f
     const val MAX_ICON_DP = 80f
+    const val MIN_FIT_ICON_DP = 20f
+    const val MIN_CELL_WIDTH_DP = 40f
     const val MIN_SPACING_DP = 0f
     const val MAX_SPACING_DP = 24f
 
@@ -35,9 +37,23 @@ object GridMath {
         return ((availableWidthDp - horizontalSpacingDp * (cols - 1)) / cols).coerceAtLeast(1f)
     }
 
-    /** Icon size never exceeds the cell width, so large sliders cannot overlap neighbouring icons. */
-    fun effectiveIconSizeDp(iconSizeDp: Float, cellWidthDp: Float): Float =
-        iconSizeDp.coerceIn(MIN_ICON_DP, MAX_ICON_DP).coerceAtMost((cellWidthDp - 2f).coerceAtLeast(MIN_ICON_DP))
+    /**
+     * Icon size never exceeds the cell width, so large sliders cannot overlap neighbouring icons.
+     * On very narrow screens with many columns the icon shrinks below the slider minimum rather
+     * than spilling into the next cell.
+     */
+    fun effectiveIconSizeDp(iconSizeDp: Float, cellWidthDp: Float): Float {
+        val maxFit = (cellWidthDp - 2f).coerceAtLeast(MIN_FIT_ICON_DP)
+        return iconSizeDp.coerceIn(MIN_ICON_DP, MAX_ICON_DP).coerceAtMost(maxFit)
+    }
+
+    /** Horizontal spacing is capped so every column keeps at least [MIN_CELL_WIDTH_DP]. */
+    fun fitHorizontalSpacingDp(availableWidthDp: Float, columns: Int, requestedSpacingDp: Float): Float {
+        val cols = columns.coerceIn(2, 6)
+        val requested = requestedSpacingDp.coerceIn(MIN_SPACING_DP, MAX_SPACING_DP)
+        val maxForWidth = ((availableWidthDp - cols * MIN_CELL_WIDTH_DP) / (cols - 1)).coerceAtLeast(0f)
+        return requested.coerceAtMost(maxForWidth)
+    }
 
     fun cellHeightDp(iconSizeDp: Float, verticalSpacingDp: Float, showLabels: Boolean): Float =
         iconSizeDp + (if (showLabels) LABEL_HEIGHT_DP else 6f) + verticalSpacingDp.coerceIn(MIN_SPACING_DP, MAX_SPACING_DP)
@@ -66,7 +82,7 @@ object GridMath {
         showLabels: Boolean,
         otherSectionsHeightDp: Float,
     ): GridSpec {
-        val hSpace = horizontalSpacingDp.coerceIn(MIN_SPACING_DP.toInt(), MAX_SPACING_DP.toInt()).toFloat()
+        val hSpace = fitHorizontalSpacingDp(availableWidthDp, columns, horizontalSpacingDp.toFloat())
         val vSpace = verticalSpacingDp.coerceIn(MIN_SPACING_DP.toInt(), MAX_SPACING_DP.toInt()).toFloat()
         val cellW = cellWidthDp(availableWidthDp, columns, hSpace)
         val icon = effectiveIconSizeDp(iconSizeDp.toFloat(), cellW)

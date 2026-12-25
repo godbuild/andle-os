@@ -86,6 +86,8 @@ data class HomeActions(
     val onRemoveItem: (Long) -> Unit,
     val onRemoveWidget: (Int) -> Unit,
     val onResizeWidget: (Long) -> Unit,
+    val onResizeWidgetHeight: (Long) -> Unit,
+    val onMoveWidget: (Long, Int) -> Unit,
     val onReorder: (Long, Int, Int) -> Unit,
     val onOpenAppOptions: (InstalledApp) -> Unit,
     val onOpenDockOptions: (InstalledApp) -> Unit,
@@ -150,15 +152,15 @@ private fun HomePageContent(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                widgets.forEach { item ->
-                    val widgetId = item.widgetId ?: return@forEach
+                widgets.forEachIndexed { widgetIndex, item ->
+                    val widgetId = item.widgetId ?: return@forEachIndexed
                     val span = item.colSpan.coerceIn(1, columns)
-                    val heightDp = if (item.rowSpan >= 2) 184.dp else 108.dp
+                    val tail = if (item.rowSpan >= 2) 184.dp else 108.dp
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(span.toFloat() / columns)
-                                .height(heightDp)
+                                .height(tail)
                                 .align(Alignment.Center)
                                 .clip(RoundedCornerShape(24.dp)),
                         ) {
@@ -170,12 +172,29 @@ private fun HomePageContent(
                         }
                         if (state.editMode) {
                             Row(
-                                modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(4.dp)
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 WidgetChromeChip(
                                     label = if (span >= columns) "Narrow" else "Wide",
                                     onClick = { actions.onResizeWidget(item.id) },
+                                )
+                                WidgetChromeChip(
+                                    label = if (item.rowSpan >= 2) "Short" else "Tall",
+                                    onClick = { actions.onResizeWidgetHeight(item.id) },
+                                )
+                                WidgetChromeChip(
+                                    label = "Up",
+                                    enabled = widgetIndex > 0,
+                                    onClick = { actions.onMoveWidget(item.id, -1) },
+                                )
+                                WidgetChromeChip(
+                                    label = "Down",
+                                    enabled = widgetIndex < widgets.lastIndex,
+                                    onClick = { actions.onMoveWidget(item.id, 1) },
                                 )
                                 WidgetChromeChip(
                                     label = "Remove",
@@ -536,12 +555,13 @@ private fun MiniFolderIcon(
 }
 
 @Composable
-private fun WidgetChromeChip(label: String, onClick: () -> Unit) {
+private fun WidgetChromeChip(label: String, onClick: () -> Unit, enabled: Boolean = true) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (enabled) 0.92f else 0.5f),
+        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
     ) {
         Text(
             text = label,

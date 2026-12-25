@@ -2,6 +2,7 @@ package com.andle.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.andle.core.common.layout.HomeLayoutOps
 import com.andle.core.common.model.AppFolder
 import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.FolderStyle
@@ -275,13 +276,11 @@ class HomeViewModel @Inject constructor(
         if (app != null) launchApp(app.appKey) else postMessage("That app couldn't be opened.")
     }
 
-    fun reorderPage(pageId: Long, fromIndex: Int, toIndex: Int) {
+    fun reorderPage(pageId: Long, fromTile: Int, toTile: Int) {
         val page = pageById(pageId) ?: return
-        val items = page.items.toMutableList()
-        if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) return
-        val moved = items.removeAt(fromIndex)
-        items.add(toIndex, moved)
-        saveItems(page, items)
+        val reordered = HomeLayoutOps.reorderTiles(page.items, fromTile, toTile)
+        if (reordered == page.items) return
+        saveItems(page, reordered)
     }
 
     fun moveItemToPage(itemId: Long, targetPageId: Long) {
@@ -313,15 +312,20 @@ class HomeViewModel @Inject constructor(
 
     fun toggleWidgetWidth(itemId: Long, columns: Int) {
         val page = layoutFlow.value.pages.firstOrNull { page -> page.items.any { it.id == itemId } } ?: return
-        val updated = page.items.map { item ->
-            if (item.id == itemId) {
-                val newSpan = if (item.colSpan >= columns) 2.coerceAtMost(columns) else columns
-                item.copy(colSpan = newSpan)
-            } else {
-                item
-            }
-        }
-        saveItems(page, updated)
+        val updated = HomeLayoutOps.toggleWidgetWidth(page.items, itemId, columns)
+        if (updated != page.items) saveItems(page, updated)
+    }
+
+    fun toggleWidgetHeight(itemId: Long) {
+        val page = layoutFlow.value.pages.firstOrNull { page -> page.items.any { it.id == itemId } } ?: return
+        val updated = HomeLayoutOps.toggleWidgetHeight(page.items, itemId)
+        if (updated != page.items) saveItems(page, updated)
+    }
+
+    fun moveWidget(itemId: Long, direction: Int) {
+        val page = layoutFlow.value.pages.firstOrNull { page -> page.items.any { it.id == itemId } } ?: return
+        val updated = HomeLayoutOps.moveWidget(page.items, itemId, direction)
+        if (updated != page.items) saveItems(page, updated)
     }
 
     fun addAppToHome(app: InstalledApp) {

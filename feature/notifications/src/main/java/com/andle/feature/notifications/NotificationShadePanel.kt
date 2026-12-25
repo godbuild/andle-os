@@ -52,6 +52,7 @@ import com.andle.core.designsystem.components.AndlePillButton
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.feature.widgets.formatClockDate
 import com.andle.feature.widgets.formatClockTime
+import com.andle.core.common.notifications.NotificationGrouper
 import com.andle.platform.model.AndleNotification
 import com.andle.platform.model.NotificationAction
 import com.andle.platform.model.SystemStatus
@@ -128,7 +129,7 @@ fun NotificationShadePanel(
             }
         }
 
-        AndleCard(
+        if ("brightness" in ordered || ordered.isEmpty()) AndleCard(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -234,7 +235,7 @@ fun NotificationShadePanel(
                 }
             }
             else -> {
-                groupNotifications(notifications, prefs.notificationGrouping).forEach { group ->
+                NotificationGrouper.group(notifications, prefs.notificationGrouping).forEach { group ->
                     NotificationGroupCard(
                         group = group,
                         onDismiss = viewModel::dismiss,
@@ -535,13 +536,3 @@ private fun buildQuickTiles(status: SystemStatus, viewModel: NotificationsViewMo
     ),
 )
 
-private fun groupNotifications(list: List<AndleNotification>, grouping: Boolean): List<List<AndleNotification>> {
-    if (!grouping) return list.map { listOf(it) }
-    val withoutSummaries = list.filter { !it.isGroupSummary }
-    val base = withoutSummaries.ifEmpty { list }
-    return base
-        .groupBy { it.groupKey ?: it.key }
-        .values
-        .map { group -> group.sortedByDescending { it.timestamp } }
-        .sortedByDescending { it.first().timestamp }
-}

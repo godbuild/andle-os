@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.Intent
 import com.andle.core.common.model.WidgetProviderInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -50,20 +51,43 @@ class WidgetHostManager @Inject constructor(
             minHeightDp = info.minHeight,
             canResizeHorizontally = (info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0,
             canResizeVertically = (info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL) != 0,
+            requiresConfiguration = info.configure != null,
         )
     }.sortedBy { it.label.lowercase() }
 
     private fun rawProviders(): List<AppWidgetProviderInfo> =
         runCatching { appWidgetManager.installedProviders }.getOrDefault(emptyList())
 
-    /** Allocates and binds a widget id. Returns null when this app is not allowed to bind (not default launcher). */
-    fun bindWidget(providerKey: String): Int? {
-        val info = rawProviders().firstOrNull { it.provider.flattenToShortString() == providerKey } ?: return null
-        val widgetId = runCatching { host.allocateAppWidgetId() }.getOrNull() ?: return null
-        val bound = runCatching { appWidgetManager.bindAppWidgetIdIfAllowed(widgetId, info.provider) }
+    private fun rawProvider(providerKey: String): AppWidgetProviderInfo? =
+        rawProviders().firstOrNull { it.provider.flattenToShortString() == providerKey }
+
+    /** Reserves a widget id. The id must be bound or deleted by the caller. */
+    fun allocateWidget(): Int? = runCatching { host.allocateAppWidgetId() }.getOrNull()
+
+    /** Binds an allocated id. Returns false when this app is not allowed to bind (not the default launcher). */
+    fun bindAllocated(appWidgetId: Int, providerKey: String): Boolean {
+        val info = rawProvider(providerKey) ?: return false
+        return runCatching { appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId, info.provider) }
             .getOrDefault(false)
-        if (!bound) {
-            runCatching { host.deleteAppWidgetId(widgetId) }
+    }
+
+    /**
+     * Intent for the provider's configuration activity, or null when the widget needs no
+     * configuration. The launcher starts it and only keeps the widget when the result is OK.
+     */
+    fun configureIntent(providerKey: String, appWidgetId: Int): Intent? {
+        val info = rawProvider(providerKey) ?: return null
+        val activity = info.configure ?: return null
+        return Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .setComponent(activity)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+    }
+
+    /** Allocates and binds a widget id in one step. Returns null when binding is not allowed. */
+    fun bindWidget(providerKey: String): Int? {
+        val widgetId = allocateWidget() ?: return null
+        if (!bindAllocated(widgetId, providerKey)) {
+            deleteWidget(widgetId)
             return null
         }
         return widgetId

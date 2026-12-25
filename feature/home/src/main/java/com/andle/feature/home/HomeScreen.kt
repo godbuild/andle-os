@@ -2,11 +2,18 @@ package com.andle.feature.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -41,22 +48,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.andle.core.common.gestures.BackAction
+import com.andle.core.common.gestures.GestureContext
+import com.andle.core.common.gestures.HomeGesture
+import com.andle.core.common.gestures.HomeGestureInterpreter
 import com.andle.core.common.layout.GridMath
 import com.andle.core.common.model.AppFolder
 import com.andle.core.common.model.ClockStyle
+import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.HomeItemType
 import com.andle.core.common.model.InstalledApp
 import com.andle.core.common.model.NavigationMode
@@ -65,7 +80,9 @@ import com.andle.core.common.model.WidgetRotation
 import com.andle.core.designsystem.components.AndleIcons
 import com.andle.core.designsystem.components.AndlePillButton
 import com.andle.core.designsystem.components.GlassCard
+import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
+import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.feature.applibrary.AppIcon
 import com.andle.feature.notifications.NotificationShadePanel
 import com.andle.feature.widgets.ClockDateWidget
@@ -142,6 +159,84 @@ fun HomeScreen(
     BackHandler(
         enabled = !shadeOpen && !showRecents && state.openFolderId == null && state.editMode,
     ) { viewModel.setEditMode(false) }
+    BackHandler(
+        enabled = !shadeOpen && !showRecents && state.openFolderId == null && !state.editMode && state.currentPage > 0,
+    ) {
+        viewModel.onPageChanged(0)
+        scope.launch { pagerState.animateScrollToPage(0) }
+    }
+
+    val motionScale = LocalMotionScale.current
+    val density = LocalDensity.current
+    val gestureContext = GestureContext(
+        currentPage = state.currentPage,
+        panelOpen = shadeOpen,
+        recentsOpen = showRecents,
+        folderOpen = state.openFolderId != null,
+        editMode = state.editMode,
+        sideDockEnabled = state.prefs.sideDockEnabled,
+        sideDockSide = DockSide.fromKey(state.prefs.sideDockSide),
+    )
+    val goHome: () -> Unit = {
+        shadeOpen = false
+        showRecents = false
+        viewModel.closeFolder()
+        viewModel.setEditMode(false)
+        selectedKeys = emptySet()
+        viewModel.onPageChanged(0)
+        scope.launch { pagerState.animateScrollToPage(0, animationSpec = tween(AndleMotion.millis(240, motionScale))) }
+    }
+    val handleBack: () -> Unit = {
+        when (HomeGestureInterpreter.backAction(gestureContext)) {
+            BackAction.CLOSE_PANEL -> shadeOpen = false
+            BackAction.CLOSE_RECENTS -> showRecents = false
+            BackAction.CLOSE_FOLDER -> viewModel.closeFolder()
+            BackAction.EXIT_EDIT -> {
+                viewModel.setEditMode(false)
+                selectedKeys = emptySet()
+            }
+            BackAction.GO_HOME_PAGE -> {
+                viewModel.onPageChanged(0)
+                scope.launch { pagerState.animateScrollToPage(0) }
+            }
+            BackAction.NONE -> Unit
+        }
+    }
+    val handleGesture: (HomeGesture) -> Unit = { gesture ->
+        when (gesture) {
+            HomeGesture.OPEN_PANEL -> shadeOpen = true
+            HomeGesture.OPEN_RECENTS -> showRecents = true
+            HomeGesture.GO_HOME -> goHome()
+            HomeGesture.OPEN_APP_LIBRARY -> onOpenAppLibrary()
+            HomeGesture.BACK -> handleBack()
+            HomeGesture.NONE -> Unit
+        }
+    }
+    val currentOnBack by rememberUpdatedState(handleBack)
+    val currentOnGesture by rememberUpdatedState(handleGesture)
+
+    val edgeZonePx = with(density) { HomeGestureInterpreter.EDGE_ZONE_DP.dp.toPx() }
+    val edgeThresholdPx = with(density) { HomeGestureInterpreter.EDGE_SWIPE_THRESHOLD_DP.dp.toPx() }
+    val swipeUpThresholdPx = with(density) { HomeGestureInterpreter.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
+    val panelStartZonePx = with(density) { HomeGestureInterpreter.PANEL_START_ZONE_DP.dp.toPx() }
+
+    var upHoldCandidate by remember { mutableStateOf(false) }
+    var upHoldConsumed by remember { mutableStateOf(false) }
+    LaunchedEffect(upHoldCandidate) {
+        if (upHoldCandidate && !upHoldConsumed) {
+            delay(HomeGestureInterpreter.HOLD_MILLIS)
+            if (upHoldCandidate) {
+                upHoldConsumed = true
+                currentOnGesture(
+                    HomeGestureInterpreter.onSwipeUp(
+                        context = gestureContext,
+                        distanceDp = HomeGestureInterpreter.SWIPE_UP_THRESHOLD_DP,
+                        heldForMillis = HomeGestureInterpreter.HOLD_MILLIS,
+                    ),
+                )
+            }
+        }
+    }
 
     val smartConfig = remember(
         state.prefs.smartStackRotation,
@@ -186,12 +281,43 @@ fun HomeScreen(
         onRemoveItem = viewModel::removeItem,
         onRemoveWidget = viewModel::removeWidget,
         onResizeWidget = { itemId -> viewModel.toggleWidgetWidth(itemId, state.prefs.gridColumns) },
+        onResizeWidgetHeight = viewModel::toggleWidgetHeight,
+        onMoveWidget = viewModel::moveWidget,
         onReorder = viewModel::reorderPage,
         onOpenAppOptions = { app -> optionsApp = app },
         onOpenDockOptions = { app -> dockOptionsApp = app },
     )
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(gestureContext, edgeZonePx, edgeThresholdPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val width = size.width.toFloat()
+                    val fromLeft = down.position.x <= edgeZonePx
+                    val fromRight = down.position.x >= width - edgeZonePx
+                    if (!fromLeft && !fromRight) return@awaitEachGesture
+                    if (!HomeGestureInterpreter.edgeBackAllowed(gestureContext, fromLeft)) return@awaitEachGesture
+                    val thresholdDp = edgeThresholdPx / density.density
+                    var totalX = 0f
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        totalX += change.position.x - change.previousPosition.x
+                        val inwardDp = (if (fromLeft) totalX else -totalX) / density.density
+                        if (inwardDp >= thresholdDp) {
+                            change.consume()
+                            if (HomeGestureInterpreter.onEdgeSwipe(gestureContext, fromLeft, inwardDp) == HomeGesture.BACK) {
+                                currentOnBack()
+                            }
+                            break
+                        }
+                    }
+                }
+            },
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -262,30 +388,56 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp)
-                        .pointerInput(state.editMode, state.openFolderId, shadeOpen, showRecents) {
-                            if (state.editMode || state.openFolderId != null || shadeOpen || showRecents) {
+                        .pointerInput(gestureContext, swipeUpThresholdPx, panelStartZonePx) {
+                            if (gestureContext.folderOpen || gestureContext.panelOpen || gestureContext.recentsOpen || gestureContext.editMode) {
                                 return@pointerInput
                             }
+                            val ctx = gestureContext
                             var total = 0f
                             var startY = 0f
                             detectVerticalDragGestures(
                                 onDragStart = { offset ->
                                     total = 0f
                                     startY = offset.y
+                                    upHoldCandidate = false
+                                    upHoldConsumed = false
                                 },
                                 onVerticalDrag = { change, amount ->
                                     total += amount
                                     change.consume()
+                                    if (!upHoldCandidate && !upHoldConsumed && -total >= swipeUpThresholdPx && change.pressed) {
+                                        upHoldCandidate = true
+                                    }
                                 },
                                 onDragEnd = {
-                                    if (total < -90f) {
-                                        onOpenAppLibrary()
-                                    } else if (total > 90f && startY < 260f) {
-                                        shadeOpen = true
+                                    upHoldCandidate = false
+                                    if (!upHoldConsumed) {
+                                        if (total < 0f) {
+                                            currentOnGesture(
+                                                HomeGestureInterpreter.onSwipeUp(
+                                                    context = ctx,
+                                                    distanceDp = (-total) / density.density,
+                                                    heldForMillis = 0L,
+                                                ),
+                                            )
+                                        } else {
+                                            currentOnGesture(
+                                                HomeGestureInterpreter.onSwipeDown(
+                                                    context = ctx,
+                                                    startYDp = startY / density.density,
+                                                    distanceDp = total / density.density,
+                                                ),
+                                            )
+                                        }
                                     }
                                     total = 0f
+                                    upHoldConsumed = false
                                 },
-                                onDragCancel = { total = 0f },
+                                onDragCancel = {
+                                    total = 0f
+                                    upHoldCandidate = false
+                                    upHoldConsumed = false
+                                },
                             )
                         },
                 ) {
@@ -390,7 +542,13 @@ fun HomeScreen(
                         )
                     }
 
-                    if (state.editMode) {
+                    AnimatedVisibility(
+                        visible = state.editMode,
+                        enter = expandVertically(tween(AndleMotion.millis(180, motionScale))) +
+                            fadeIn(tween(AndleMotion.millis(160, motionScale))),
+                        exit = shrinkVertically(tween(AndleMotion.millis(160, motionScale))) +
+                            fadeOut(tween(AndleMotion.millis(120, motionScale))),
+                    ) {
                         HomeEditToolbar(
                             state = state,
                             selectedKeys = selectedKeys,
@@ -435,8 +593,14 @@ fun HomeScreen(
 
         AnimatedVisibility(
             visible = shadeOpen,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            enter = slideInVertically(
+                animationSpec = tween(AndleMotion.millis(240, motionScale)),
+                initialOffsetY = { -it },
+            ) + fadeIn(tween(AndleMotion.millis(180, motionScale))),
+            exit = slideOutVertically(
+                animationSpec = tween(AndleMotion.millis(200, motionScale)),
+                targetOffsetY = { -it },
+            ) + fadeOut(tween(AndleMotion.millis(140, motionScale))),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -465,7 +629,14 @@ fun HomeScreen(
             }
         }
 
-        AnimatedVisibility(visible = state.openFolderId != null, modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = state.openFolderId != null,
+            enter = fadeIn(tween(AndleMotion.millis(160, motionScale))) +
+                scaleIn(tween(AndleMotion.millis(200, motionScale)), initialScale = 0.92f),
+            exit = fadeOut(tween(AndleMotion.millis(120, motionScale))) +
+                scaleOut(tween(AndleMotion.millis(160, motionScale)), targetScale = 0.94f),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             FolderOverlay(
                 state = state,
                 apps = state.openFolder?.appKeys?.mapNotNull { state.appsByKey[it] }.orEmpty(),
@@ -484,7 +655,12 @@ fun HomeScreen(
             )
         }
 
-        if (showRecents) {
+        AnimatedVisibility(
+            visible = showRecents,
+            enter = fadeIn(tween(AndleMotion.millis(160, motionScale))) +
+                slideInVertically(tween(AndleMotion.millis(220, motionScale))) { it / 10 },
+            exit = fadeOut(tween(AndleMotion.millis(140, motionScale))),
+        ) {
             RecentsOverlay(
                 recents = state.recents,
                 appRepository = appRepository,

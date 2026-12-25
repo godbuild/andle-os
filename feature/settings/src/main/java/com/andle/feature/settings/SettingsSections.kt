@@ -182,6 +182,13 @@ internal fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMo
             valueRange = 20f..100f,
             onValueChange = { viewModel.setTransparency(it.roundToInt()) },
         )
+        AndleDivider()
+        AndleSwitchRow(
+            title = "Reduce motion",
+            subtitle = "Removes slide, fade and scale transitions. Andle also follows Android's \"Remove animations\" setting automatically.",
+            checked = prefs.reduceMotion,
+            onCheckedChange = viewModel::setReduceMotion,
+        )
     }
 
     AndleCard {
@@ -755,7 +762,7 @@ internal fun NavigationSection(state: SettingsUiState, viewModel: SettingsViewMo
         )
     }
     AndleInfoNote(
-        text = "Android owns system navigation and the system Recents screen — a third-party launcher cannot replace them.\n\n• Gestures: Android's gesture navigation stays active. Swipe up to go Home, swipe up and hold for recents where supported, swipe from the screen edge to go Back. Andle never intercepts those edge gestures.\n\n• Three-button: Andle draws its own Back, Home and Recents buttons on the Home screen. Back closes Andle panels or edit mode, Home returns to the first page, and Recents opens Andle's recent-apps switcher built from local usage data.\n\nSending Back to other apps or opening the system Recents view requires system-level access Android does not grant normal launchers, so Andle does not claim to do either.",
+        text = "Android owns system navigation and the system Recents screen — a third-party launcher cannot replace them.\n\n• Andle gestures (on the Home screen): swipe up to go Home, or open the App Library when you are already Home. Swipe up and hold for Andle Recents. Swipe down from the top area for the Andle panel. Swipe inward from a screen edge to go Back — edge swipes skip the edge that the Side Dock uses. Android's own gesture navigation stays active outside Andle.\n\n• Andle three-button: Andle draws its own Back, Home and Recents buttons on the Home screen. Back closes Andle panels or edit mode, Home returns to the first page, and Recents opens Andle's recent-apps switcher built from local usage data.\n\nSending Back to other apps or opening the system Recents view requires system-level access Android does not grant normal launchers, so Andle does not claim to do either.",
     )
 }
 
@@ -904,6 +911,13 @@ internal fun AppLibrarySection(state: SettingsUiState, viewModel: SettingsViewMo
             value = prefs.recentsMaxCount.toFloat(),
             valueRange = 6f..24f,
             onValueChange = { viewModel.setRecentsMaxCount(it.roundToInt()) },
+        )
+        AndleDivider()
+        AndleSwitchRow(
+            title = "Search app package names",
+            subtitle = "Also match package names such as com.example when searching the App Library.",
+            checked = prefs.searchMatchesPackages,
+            onCheckedChange = viewModel::setSearchMatchesPackages,
         )
     }
 

@@ -44,6 +44,7 @@ data class WidgetProviderInfo(
     val minHeightDp: Int,
     val canResizeHorizontally: Boolean,
     val canResizeVertically: Boolean,
+    val requiresConfiguration: Boolean = false,
 )
 
 data class WidgetPlacement(

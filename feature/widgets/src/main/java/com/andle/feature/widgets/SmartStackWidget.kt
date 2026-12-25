@@ -1,6 +1,7 @@
 package com.andle.feature.widgets
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -39,7 +40,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.andle.core.designsystem.components.GlassCard
+import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
+import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.platform.model.SystemStatus
 import com.andle.platform.model.WeatherSnapshot
 import kotlinx.coroutines.delay
@@ -97,6 +100,7 @@ fun SmartStackWidget(
     val cards = config.orderedCards()
     if (cards.isEmpty()) return
     val colors = AndleTheme.colors
+    val motionScale = LocalMotionScale.current
     var index by remember { mutableIntStateOf(0) }
     val safeIndex = index.coerceIn(0, cards.lastIndex)
     var dragAccum by remember { mutableFloatStateOf(0f) }
@@ -139,7 +143,14 @@ fun SmartStackWidget(
         AnimatedContent(
             targetState = safeIndex,
             transitionSpec = {
-                (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
+                if (AndleMotion.isReduced(motionScale)) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    (slideInVertically(tween(AndleMotion.millis(220, motionScale))) { it / 2 } +
+                        fadeIn(tween(AndleMotion.millis(180, motionScale)))) togetherWith
+                        (slideOutVertically(tween(AndleMotion.millis(180, motionScale))) { -it / 2 } +
+                            fadeOut(tween(AndleMotion.millis(140, motionScale))))
+                }
             },
             label = "smartStackCard",
         ) { current ->

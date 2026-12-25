@@ -1,17 +1,30 @@
 package com.andle.launcher
 
 import android.app.Activity
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -25,7 +38,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.andle.core.common.model.ThemeMode
 import com.andle.core.designsystem.components.AndleLogo
+import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
+import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.feature.applibrary.AppLibraryScreen
 import com.andle.feature.home.HomeScreen
 import com.andle.feature.settings.SettingsScreen
@@ -69,6 +84,32 @@ fun AndleApp(
         val route = backStackEntry?.destination?.route
         val onHome = route == Routes.HOME
         val view = LocalView.current
+        val context = LocalContext.current
+        var systemMotionScale by remember { mutableFloatStateOf(1f) }
+
+        // Android's "Remove animations" accessibility setting is the animator duration scale;
+        // follow it live so Andle never animates when the system asks for no motion.
+        DisposableEffect(context) {
+            val resolver = context.contentResolver
+            fun readScale() {
+                systemMotionScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            }
+            readScale()
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    readScale()
+                }
+            }
+            runCatching {
+                resolver.registerContentObserver(
+                    Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                    false,
+                    observer,
+                )
+            }
+            onDispose { runCatching { resolver.unregisterContentObserver(observer) } }
+        }
+        val motionScale = if (prefs.reduceMotion) 0f else systemMotionScale.coerceIn(0f, 1f)
 
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -89,7 +130,15 @@ fun AndleApp(
             }
         }
 
-        NavHost(navController = navController, startDestination = start) {
+        CompositionLocalProvider(LocalMotionScale provides motionScale) {
+        NavHost(
+            navController = navController,
+            startDestination = start,
+            enterTransition = { fadeIn(tween(AndleMotion.millis(200, motionScale))) },
+            exitTransition = { fadeOut(tween(AndleMotion.millis(140, motionScale))) },
+            popEnterTransition = { fadeIn(tween(AndleMotion.millis(200, motionScale))) },
+            popExitTransition = { fadeOut(tween(AndleMotion.millis(140, motionScale))) },
+        ) {
             composable(Routes.HOME) {
                 HomeScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
@@ -135,6 +184,7 @@ fun AndleApp(
                     },
                 )
             }
+        }
         }
     }
 }

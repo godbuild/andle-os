@@ -8,12 +8,26 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 |---|---|
 | Product name | Andle OS |
 | Application ID / package | `com.andle.launcher` |
-| Version | 1.0.0 (versionCode 1) |
+| Version | 1.1.0 (versionCode 2) |
 | Minimum Android | Android 10 (API 29) |
 | Target / compile SDK | Android 16 (API 36) |
 | Language | Kotlin 2.2 · Jetpack Compose · Material 3 |
 | Build system | Gradle 8.14 Kotlin DSL + Version Catalog (`gradle/libs.versions.toml`) |
 | Default palette | Deep navy `#172C48` · Primary blue `#3976C6` · Light blue `#A9C7F3` · Background `#F1F4FA` |
+
+### What's new in 1.1.0
+
+A full pass over the master specification. Every change below is implemented, wired to real state and covered by tests where the logic is pure.
+
+- **Spec gesture navigation on Home.** Swipe up = Home (or App Library when already Home), swipe up and hold = Andle Recents (hold timer now detected), swipe down from the top 160 dp = Andle Panel, swipe inward from a screen edge = Back. Edge swipes automatically skip the edge occupied by the Side Dock so the handle never conflicts.
+- **Reduced motion.** New "Reduce motion" switch in Appearance plus live tracking of Android's "Remove animations" (animator duration scale). Panel, folder, recents, edit toolbar, Smart Stack card changes and page transitions scale or snap accordingly.
+- **Widgets: full edit controls.** Hosted widgets can now be resized both ways (Narrow/Wide and Short/Tall), moved up/down among the page's widgets, configured through their provider's configuration activity (the widget is only kept on a confirmed result, cancelled configs release the reserved widget id) and removed. Tile reordering no longer mis-addresses items on pages that also contain widgets.
+- **Adaptive grid hardening.** Horizontal spacing is fitted so six columns never drop below a 40 dp cell on 320 dp phones, and icon size shrinks below the slider floor instead of overlapping a neighbour.
+- **Quick settings consistency.** The Brightness tile chip in Settings now truly controls the brightness card in the panel; the panel uses the shared notification grouper (`core:common`).
+- **App Library search preference.** New "Search app package names" switch; recents/suggestions/package matching all follow the stored preferences.
+- **Side Dock rules extracted** (`SideDockRules`): never runs without overlay permission, stops on revocation, shared handle transparency and shortcut capacity.
+- **Setup Assistant** now builds on the shared 9-step model (`SetupSteps`).
+- **Tests expanded** from 17 to 75 JVM unit tests plus 5 Compose UI tests (see section 7).
 
 ---
 
@@ -49,10 +63,11 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 ### Tests
 
 ```powershell
-# JVM unit tests (classification, grid math, suggestions, backup JSON, App Library view model)
-.\gradlew.bat :core:common:test :feature:applibrary:testDebugUnitTest
+# JVM unit tests (75 tests: classifier, grid/device matrix, gestures, layout ops, notifications,
+# setup steps, Side Dock rules, suggestions, backup JSON, Home + App Library view models, motion)
+.\gradlew.bat :core:common:test :feature:home:testDebugUnitTest :feature:applibrary:testDebugUnitTest :app:testDebugUnitTest
 
-# Instrumented Compose UI test (needs a connected device or emulator)
+# Instrumented Compose UI tests (5 tests, need a connected device or emulator)
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
@@ -75,16 +90,16 @@ Andle OS never grants or assumes a permission silently, never bypasses Android's
 - Status bar with **time on the left** and **mobile signal, Wi-Fi and battery on the right**; battery percentage is drawn **inside the battery icon** by default and can be switched off (the icon stays visible). All values come from real device state (`BatteryManager`, `TelephonyManager`, `ConnectivityManager`, `Settings.Global`).
 - Date & time widget (stacked or inline), Weather widget and the Smart Stack above the app grid.
 - Adaptive app grid: **icon size 40–76 dp** (really changes the rendered icon dimensions), **grid columns 3–6**, automatic or fixed rows, independent horizontal and vertical spacing, label toggle, rounded-square icons loaded from `PackageManager` or a compatible ADL/ADW-style icon pack.
-- Multiple home pages with page indicator; **long-press edit mode** with drag-to-reorder (real-time tile swapping), resizeable hosted widgets, widget removal, folder creation/renaming and member management, adding/removing apps, dock management, page management and removal of apps from the home screen without uninstalling them.
+- Multiple home pages with page indicator; **long-press edit mode** with drag-to-reorder (real-time tile swapping, widget rows kept above the grid), hosted widgets that can be widened/narrowed, made tall/short, moved up/down, configured through their provider and removed, folder creation/renaming and member management, adding/removing apps, dock management, page management and removal of apps from the home screen without uninstalling them.
 - Folders (glass / solid / outlined) with a full folder panel and an "add apps" picker.
 - Glass dock with configurable shortcuts and optional labels.
 - Suggestion row computed on-device from launch counts, recency and time of day.
 - Swipe down on the clock/weather header to open the **Andle Panel** (quick settings + notifications).
-- Navigation: **Andle gestures** (swipe up = App Library, swipe up & hold = Andle Recents, swipe down on header = Andle Panel) or **Andle three buttons** (original Back, Home and Recents shapes drawn in the dock area with press animation).
+- Navigation: **Andle gestures** (swipe up = Home, or the App Library when already Home; swipe up & hold = Andle Recents; swipe down from the top area = Andle Panel; swipe inward from a screen edge = Back, skipping the Side Dock edge) or **Andle three buttons** (original Back, Home and Recents shapes drawn in the dock area with press animation).
 - **Split-screen launcher** (from edit mode → Split screen): choose two apps and request adjacent launch with `ActivityOptions.setLaunchBounds` + `FLAG_ACTIVITY_LAUNCH_ADJACENT`, falling back to sequential launch when the device or app does not support split-screen.
 
 ### Widgets and Smart Stack
-- **Real widget hosting** via `AppWidgetHost` / `AppWidgetManager` / `AppWidgetHostView`: browse installed providers, bind, place, size, move, remove, persist placement in Room and clean up the host id on removal. Binding only succeeds while Andle OS is the default launcher; otherwise a clear explanation is shown.
+- **Real widget hosting** via `AppWidgetHost` / `AppWidgetManager` / `AppWidgetHostView`: browse installed providers, bind, place, resize (width and height), reorder, remove, persist placement in Room and clean up the host id on removal. Widgets with a configuration activity launch it and are only kept when you confirm; cancelling releases the reserved widget id. Binding only succeeds while Andle OS is the default launcher; otherwise a clear explanation is shown.
 - Original Andle widgets: **date & time, weather, calendar, battery, Smart Stack**.
 - Smart Stack: swipe or tap through enabled cards, **auto-rotation** (off / 15 min / 30 min / hourly), glass or solid appearance, and a **card order editor** in Settings (persisted in `smartStackOrder`).
 - Weather uses Open-Meteo with no location permission: you type a city, a `WorkManager` job refreshes every 30 minutes when a network is available and the last forecast is cached for offline display.
@@ -104,7 +119,7 @@ Andle OS never grants or assumes a permission silently, never bypasses Android's
 - Requested only with `SYSTEM_ALERT_WINDOW`; **no accessibility service is used**. If overlay access is missing or revoked the service stops itself and the settings page explains why.
 
 ### Andle Settings (11 categories, searchable)
-Appearance & Themes (mode, palette/accent, wallpaper colour extraction, fonts, transparency, icon packs, saved themes, live preview) · Home Screen & Icons (live preview, icon size, grid, spacing, labels, folders, dock, pages) · Widgets & Smart Stack (stack toggles, rotation, appearance, card order, weather city, suggestions row) · Side Dock · Status Bar · Navigation & Gestures · Notifications & Quick Settings · App Library & Search · Privacy & Permissions (dashboard with live status + shortcuts) · Backup & Restore · About Andle OS. Every switch is wired to the repository — there are no decorative controls.
+Appearance & Themes (mode, palette/accent, wallpaper colour extraction, fonts, transparency, **Reduce motion**, icon packs, saved themes, live preview) · Home Screen & Icons (live preview, icon size, grid, spacing, labels, folders, dock, pages) · Widgets & Smart Stack (stack toggles, rotation, appearance, card order, weather city, suggestions row) · Side Dock · Status Bar · Navigation & Gestures · Notifications & Quick Settings · App Library & Search (suggestions, recents, **package-name search**) · Privacy & Permissions (dashboard with live status + shortcuts) · Backup & Restore · About Andle OS. Every switch is wired to the repository — there are no decorative controls.
 
 ### Theme engine
 - Six built-in palettes (Andle Blue default, Harbor Teal, Ember Coral, Grove Green, Amber Dawn, Graphite) plus **wallpaper-derived palettes** encoded as `custom:<hex…>` from a locally sampled wallpaper thumbnail.
@@ -131,6 +146,7 @@ Appearance & Themes (mode, palette/accent, wallpaper colour extraction, fonts, t
 | `PACKAGE_USAGE_STATS` (Usage access) | Local suggestions, recent apps | Optional |
 | `WRITE_SETTINGS` | Direct brightness/auto-rotate tile control | Optional |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` | Side Dock foreground service notification | Only while Side Dock is enabled |
+| `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` (merged from AndroidX WorkManager) | Lets the single periodic weather refresh survive reboot and doze; not declared by Andle itself | Only relevant when a weather city is set |
 
 Privacy rules implemented: settings in local DataStore, structured data in a local Room database, notifications kept in memory only, usage stats read on demand with only an in-memory snapshot (clearable from Settings), no analytics, no tracking, no upload of launcher data, least-privilege APIs only, and permission revocation is detected on resume.
 
@@ -141,9 +157,11 @@ Privacy rules implemented: settings in local DataStore, structured data in a loc
 ```
 app                     com.andle.launcher — Hilt Application, single MainActivity,
                         Compose Navigation host (Home, App Library, Settings, Setup)
-core:common             Pure Kotlin models, AppCategoryClassifier, GridMath, SuggestionEngine,
-                        AndleBackup serialization (+ JVM unit tests)
+core:common             Pure Kotlin models, AppCategoryClassifier, GridMath, HomeLayoutOps,
+                        HomeGestureInterpreter, NotificationGrouper, SetupSteps, SideDockRules,
+                        SuggestionEngine, AndleBackup serialization (+ JVM unit tests)
 core:designsystem       Theme engine (AndleTheme, palettes, light/dark schemes, typography),
+                        motion scale (AndleMotion / LocalMotionScale),
                         components (cards, glass, controls, dialogs, backdrop, Andle icons, logo)
 core:data               Room database (entities, DAOs, migrations v1→v2, schema export), DataStore
                         preferences, repositories (Home, Category/Theme, Backup)
@@ -195,12 +213,14 @@ A future AOSP integration can swap the `platform:android` implementations for pr
 
 Executed in the development environment (JDK 21 toolchain compiling to Java 17 bytecode, Android SDK Platform 36, Build-Tools 36.0.0):
 
-- `:core:common:test` — 14 tests: `AppCategoryClassifierTest` (3), `BackupJsonTest` (2), `GridMathTest` (5), `SuggestionEngineTest` (4) — all passing.
-- `:feature:applibrary:testDebugUnitTest` — `AppLibraryViewModelTest` (3 tests, MockK) — all passing.
-- `:app:compileDebugAndroidTestKotlin` — the Compose UI test (`AndleSwitchRowTest`) compiles.
+- `:core:common:test` — 51 tests: `AppCategoryClassifierTest` (3), `BackupJsonTest` (2), `FullBackupRoundTripTest` (3), `GridMathTest` (5), `GridMathDeviceMatrixTest` (4, 5 screen widths × 3–6 columns × 3 icon sizes × 3 spacings × label toggle), `HomeLayoutOpsTest` (12: tile reorder with widgets, app/folder add, folder create/remove, page add/move/remove, widget add/remove/resize/move), `HomeGestureInterpreterTest` (9: swipe up/home, hold→recents, pull-down panel, edge back, Side Dock edge exclusion, back prioritisation), `NotificationGrouperTest` (3), `SetupStepsTest` (2), `SideDockRulesTest` (4: permission denial, revocation, handle alpha, capacity), `SuggestionEngineTest` (4) — all passing.
+- `:feature:home:testDebugUnitTest` — `HomeViewModelTest` (14 tests, MockK + coroutines-test: tile reorder persistence, widget resize/move/remove, folder create/rename rules, remove from home, dock capacity, missing-app launch, Side Dock permission denial/start/stop) — all passing.
+- `:feature:applibrary:testDebugUnitTest` — `AppLibraryViewModelTest` (7 tests, MockK: correction precedence, label search, package search on/off, corrections persist, recents/suggestions gated by usage access) — all passing.
+- `:app:testDebugUnitTest` — `AndleMotionTest` (3 tests) — all passing.
+- `:app:compileDebugAndroidTestKotlin` — 5 Compose UI tests compile (`AndleSwitchRowTest`, `AndleNavBarTest` Back/Home/Recents, `AndleControlsTest` choice field, filter chip, value row).
 - `:app:assembleDebug` — successful; installable **app-debug.apk**.
 - `:app:assembleRelease` — successful with the debug-keystore evaluation signing; **app-release.apk**.
-- Manual verification on device/emulator is still recommended for permission flows, widget binding and OEM-specific behaviour (especially battery optimisation and overlay handling on Xiaomi/Huawei/TECNO devices). On-device tests: `.\gradlew.bat :app:connectedDebugAndroidTest`.
+- Manual verification on device/emulator is still recommended for permission flows, widget binding/configuration and OEM-specific behaviour (especially battery optimisation and overlay handling on Xiaomi/Huawei/TECNO devices). On-device tests: `.\gradlew.bat :app:connectedDebugAndroidTest`.
 
 Environment caveat: the build sandbox has 8 GB RAM and no emulator, so APKs were compiled and signed but not booted on a device here. The debug APK is ready for `adb install` or copying to a phone.
 

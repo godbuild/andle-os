@@ -2,6 +2,7 @@ package com.andle.platform.model
 
 import android.app.PendingIntent
 import com.andle.core.common.model.DockSide
+import com.andle.core.common.notifications.GroupableNotification
 
 data class SystemStatus(
     val timeMillis: Long = System.currentTimeMillis(),
@@ -38,21 +39,21 @@ data class NotificationAction(
 )
 
 data class AndleNotification(
-    val key: String,
+    override val key: String,
     val id: Int,
     val packageName: String,
     val appLabel: String,
     val title: String,
     val text: String,
     val bigText: String?,
-    val timestamp: Long,
+    override val timestamp: Long,
     val isOngoing: Boolean,
     val isClearable: Boolean,
-    val groupKey: String?,
-    val isGroupSummary: Boolean,
+    override val groupKey: String?,
+    override val isGroupSummary: Boolean,
     val isMediaStyle: Boolean,
     val actions: List<NotificationAction>,
-)
+) : GroupableNotification
 
 data class SideDockConfig(
     val enabled: Boolean = false,
@@ -67,9 +68,5 @@ data class SideDockConfig(
     val shortcuts: List<String> = emptyList(),
 ) {
     val handleAlpha: Float
-        get() = when {
-            !handleVisible -> 0f
-            autoHide -> 0.55f
-            else -> 1f
-        }
+        get() = com.andle.core.common.sidedock.SideDockRules.handleAlpha(handleVisible, autoHide)
 }

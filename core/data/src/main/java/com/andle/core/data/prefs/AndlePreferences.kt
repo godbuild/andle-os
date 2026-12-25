@@ -69,6 +69,8 @@ data class AndlePreferences(
     val setupStep: Int = 0,
     val setupCompleted: Boolean = false,
     val firstLaunchDone: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val searchMatchesPackages: Boolean = true,
 )
 
 private object PrefKeys {
@@ -122,6 +124,8 @@ private object PrefKeys {
     val SETUP_STEP = intPreferencesKey("setup_step")
     val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
     val FIRST_LAUNCH_DONE = booleanPreferencesKey("first_launch_done")
+    val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+    val SEARCH_PACKAGES = booleanPreferencesKey("search_matches_packages")
 }
 
 private fun Preferences.toModel() = AndlePreferences(
@@ -176,6 +180,8 @@ private fun Preferences.toModel() = AndlePreferences(
     setupStep = this[PrefKeys.SETUP_STEP] ?: 0,
     setupCompleted = this[PrefKeys.SETUP_COMPLETED] ?: false,
     firstLaunchDone = this[PrefKeys.FIRST_LAUNCH_DONE] ?: false,
+    reduceMotion = this[PrefKeys.REDUCE_MOTION] ?: false,
+    searchMatchesPackages = this[PrefKeys.SEARCH_PACKAGES] ?: true,
 )
 
 fun AndlePreferences.toBackup(): BackupPreferences = BackupPreferences(
@@ -226,6 +232,8 @@ fun AndlePreferences.toBackup(): BackupPreferences = BackupPreferences(
     showSuggestionsInLibrary = showSuggestionsInLibrary,
     weatherCity = weatherCity,
     weatherEnabled = weatherEnabled,
+    reduceMotion = reduceMotion,
+    searchMatchesPackages = searchMatchesPackages,
 )
 
 fun BackupPreferences.toDataStore(): AndlePreferences = AndlePreferences(
@@ -276,6 +284,8 @@ fun BackupPreferences.toDataStore(): AndlePreferences = AndlePreferences(
     showSuggestionsInLibrary = showSuggestionsInLibrary,
     weatherCity = weatherCity,
     weatherEnabled = weatherEnabled,
+    reduceMotion = reduceMotion,
+    searchMatchesPackages = searchMatchesPackages,
 )
 
 suspend fun readWeatherCity(dataStore: DataStore<Preferences>): String =
@@ -343,6 +353,8 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
     suspend fun setSetupStep(value: Int) = edit { it[PrefKeys.SETUP_STEP] = value }
     suspend fun setSetupCompleted(value: Boolean) = edit { it[PrefKeys.SETUP_COMPLETED] = value }
     suspend fun setFirstLaunchDone(value: Boolean) = edit { it[PrefKeys.FIRST_LAUNCH_DONE] = value }
+    suspend fun setReduceMotion(value: Boolean) = edit { it[PrefKeys.REDUCE_MOTION] = value }
+    suspend fun setSearchMatchesPackages(value: Boolean) = edit { it[PrefKeys.SEARCH_PACKAGES] = value }
 
     /** Replaces every preference from a backup while keeping onboarding state intact. */
     suspend fun restoreFromBackup(backup: BackupPreferences) {
@@ -402,6 +414,8 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
             prefs[PrefKeys.SHOW_SUGGESTIONS_IN_LIBRARY] = restored.showSuggestionsInLibrary
             prefs[PrefKeys.WEATHER_CITY] = restored.weatherCity
             prefs[PrefKeys.WEATHER_ENABLED] = restored.weatherEnabled
+            prefs[PrefKeys.REDUCE_MOTION] = restored.reduceMotion
+            prefs[PrefKeys.SEARCH_PACKAGES] = restored.searchMatchesPackages
         }
     }
 }

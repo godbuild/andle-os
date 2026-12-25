@@ -1,5 +1,8 @@
 package com.andle.feature.widgets
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +46,24 @@ fun WidgetPickerSheet(
 ) {
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val pendingConfig by viewModel.pendingConfig.collectAsStateWithLifecycle()
+
+    val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.onConfigureResult(result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(pendingConfig) {
+        val pending = pendingConfig ?: return@LaunchedEffect
+        if (!viewModel.requestConfigureLaunch(pending.appWidgetId)) return@LaunchedEffect
+        val launched = runCatching { configureLauncher.launch(pending.intent) }.isSuccess
+        if (!launched) viewModel.onConfigureResult(false)
+    }
+    val dismiss = {
+        viewModel.cancelPendingConfig()
+        onDismiss()
+    }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
@@ -61,6 +80,10 @@ fun WidgetPickerSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
+            pendingConfig?.let { pending ->
+                AndleInfoNote(text = "Finish configuring \"${pending.label}\" in the screen that just opened. The widget is added only when you confirm there.")
+                Spacer(Modifier.height(8.dp))
+            }
             message?.let { text ->
                 AndleInfoNote(text = text)
                 Spacer(Modifier.height(8.dp))
@@ -95,7 +118,8 @@ fun WidgetPickerSheet(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "${provider.packageName} · min ${provider.minWidthDp}×${provider.minHeightDp} dp",
+                                    text = "${provider.packageName} · min ${provider.minWidthDp}×${provider.minHeightDp} dp" +
+                                        if (provider.requiresConfiguration) " · opens setup" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -110,7 +134,7 @@ fun WidgetPickerSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            AndlePillButton(text = "Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            AndlePillButton(text = "Done", onClick = dismiss, modifier = Modifier.fillMaxWidth())
         }
     }
 }

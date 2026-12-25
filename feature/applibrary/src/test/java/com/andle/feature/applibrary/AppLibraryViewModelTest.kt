@@ -116,4 +116,64 @@ class AppLibraryViewModelTest {
 
         coVerify { categoryRepository.setCorrection("com.example.beta", AppCategory.EDUCATION) }
     }
+
+    @Test
+    fun `search matches package names by default`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val collectJob = launch { viewModel.state.collect { } }
+        runCurrent()
+
+        viewModel.setQuery("com.example.beta")
+        runCurrent()
+
+        assertEquals(listOf("Beta Chat"), viewModel.state.value.searchResults.map { it.label })
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `package name search can be turned off in preferences`() = runTest(dispatcher) {
+        every { preferencesRepository.preferences } returns flowOf(AndlePreferences(searchMatchesPackages = false))
+        val viewModel = createViewModel()
+        val collectJob = launch { viewModel.state.collect { } }
+        runCurrent()
+
+        viewModel.setQuery("com.example.beta")
+        runCurrent()
+        assertTrue(viewModel.state.value.searchResults.isEmpty())
+
+        viewModel.setQuery("beta")
+        runCurrent()
+        assertEquals(listOf("Beta Chat"), viewModel.state.value.searchResults.map { it.label })
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `recents and suggestions stay empty without usage access`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val collectJob = launch { viewModel.state.collect { } }
+        runCurrent()
+
+        val state = viewModel.state.value
+        assertTrue(state.recentApps.isEmpty())
+        assertTrue(state.suggestions.isEmpty())
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `recent apps appear when usage access is granted`() = runTest(dispatcher) {
+        val now = System.currentTimeMillis()
+        every { usageStatsRepository.hasUsageAccess() } returns true
+        io.mockk.coEvery { usageStatsRepository.refresh(any(), any()) } returns listOf(
+            com.andle.core.common.model.AppUsageStat("com.example.beta", 5, now - 1_000),
+            com.andle.core.common.model.AppUsageStat("com.example.alpha", 1, now - 50_000),
+        )
+        val viewModel = createViewModel()
+        val collectJob = launch { viewModel.state.collect { } }
+        runCurrent()
+
+        val state = viewModel.state.value
+        assertEquals("Beta Chat", state.recentApps.first().label)
+        assertTrue(state.suggestions.any { it.label == "Beta Chat" })
+        collectJob.cancel()
+    }
 }

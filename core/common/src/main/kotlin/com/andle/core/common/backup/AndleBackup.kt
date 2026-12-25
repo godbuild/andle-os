@@ -72,6 +72,8 @@ data class BackupPreferences(
     val showSuggestionsInLibrary: Boolean = true,
     val weatherCity: String = "",
     val weatherEnabled: Boolean = true,
+    val reduceMotion: Boolean = false,
+    val searchMatchesPackages: Boolean = true,
 )
 
 @Serializable

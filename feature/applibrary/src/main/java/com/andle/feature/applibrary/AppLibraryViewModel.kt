@@ -112,8 +112,10 @@ class AppLibraryViewModel @Inject constructor(
         val searchResults = if (trimmed.isEmpty()) {
             emptyList()
         } else {
-            effective.filter { it.label.contains(trimmed, ignoreCase = true) || it.packageName.contains(trimmed, ignoreCase = true) }
-                .sortedBy { it.label.lowercase() }
+            effective.filter { app ->
+                app.label.contains(trimmed, ignoreCase = true) ||
+                    (prefs.searchMatchesPackages && app.packageName.contains(trimmed, ignoreCase = true))
+            }.sortedBy { it.label.lowercase() }
         }
         val groups = AppCategory.entries.mapNotNull { category ->
             val inCategory = effective.filter { it.category == category }.sortedBy { it.label.lowercase() }

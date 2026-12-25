@@ -127,6 +127,7 @@ class SettingsViewModel @Inject constructor(
     fun setAccent(paletteId: String) = launchPref { preferencesRepository.setAccentId(paletteId) }
     fun setFont(fontId: String) = launchPref { preferencesRepository.setFontId(fontId) }
     fun setTransparency(value: Int) = launchPref { preferencesRepository.setTransparency(value) }
+    fun setReduceMotion(value: Boolean) = launchPref { preferencesRepository.setReduceMotion(value) }
 
     fun setWallpaperColors(enabled: Boolean) {
         viewModelScope.launch {
@@ -276,6 +277,7 @@ class SettingsViewModel @Inject constructor(
     fun setShowSuggestionsInLibrary(value: Boolean) = launchPref { preferencesRepository.setShowSuggestionsInLibrary(value) }
     fun setShowRecentsRowInLibrary(value: Boolean) = launchPref { preferencesRepository.setShowRecentsRowInLibrary(value) }
     fun setRecentsMaxCount(value: Int) = launchPref { preferencesRepository.setRecentsMaxCount(value) }
+    fun setSearchMatchesPackages(value: Boolean) = launchPref { preferencesRepository.setSearchMatchesPackages(value) }
 
     fun clearLocalUsage() {
         usageStatsRepository.clearLocalUsage()

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.andle.core.common.model.InstalledApp
 import com.andle.core.common.model.PermissionState
 import com.andle.core.common.model.ThemeMode
+import com.andle.core.common.setup.SetupSteps
 import com.andle.core.data.prefs.AndlePreferences
 import com.andle.core.data.prefs.AndlePreferencesRepository
 import com.andle.core.data.repository.HomeRepository
@@ -53,7 +54,7 @@ class SetupViewModel @Inject constructor(
         layoutFlow,
     ) { currentStep, prefs, permissionState, apps, layout ->
         SetupUiState(
-            step = currentStep.coerceIn(0, SETUP_STEP_COUNT - 1),
+            step = SetupSteps.clamp(currentStep),
             prefs = prefs,
             permissions = permissionState,
             apps = apps,
@@ -64,7 +65,7 @@ class SetupViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val savedStep = preferencesRepository.preferences.first().setupStep
-            step.value = savedStep.coerceIn(0, SETUP_STEP_COUNT - 1)
+            step.value = SetupSteps.clamp(savedStep)
         }
         refreshPermissions()
     }
@@ -74,26 +75,26 @@ class SetupViewModel @Inject constructor(
     }
 
     fun goTo(index: Int) {
-        val target = index.coerceIn(0, SETUP_STEP_COUNT - 1)
+        val target = SetupSteps.clamp(index)
         step.value = target
         viewModelScope.launch { preferencesRepository.setSetupStep(target) }
     }
 
-    fun next() = goTo(step.value + 1)
+    fun next() = goTo(SetupSteps.next(step.value))
 
     fun back(): Boolean {
-        if (step.value <= 0) return false
-        goTo(step.value - 1)
+        if (!SetupSteps.canGoBack(step.value)) return false
+        goTo(SetupSteps.previous(step.value))
         return true
     }
 
     fun skipToEnd() {
-        goTo(SETUP_STEP_COUNT - 1)
+        goTo(SetupSteps.lastIndex)
     }
 
     fun finish() {
         viewModelScope.launch {
-            preferencesRepository.setSetupStep(SETUP_STEP_COUNT - 1)
+            preferencesRepository.setSetupStep(SetupSteps.lastIndex)
             preferencesRepository.setSetupCompleted(true)
             preferencesRepository.setFirstLaunchDone(true)
         }

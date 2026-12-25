@@ -169,7 +169,7 @@ class SideDockService : Service() {
         val iconSizePx = ((config.widthDp - 24).coerceIn(36, 56) * density).toInt()
         val gapPx = (10f * density).toInt()
         val verticalPadding = (14f * density).toInt()
-        val maxIcons = (((maxHeight - verticalPadding * 2 + gapPx) / (iconSizePx + gapPx)).coerceIn(1, 8))
+        val maxIcons = com.andle.core.common.sidedock.SideDockRules.maxShortcuts(screenHeight, config.widthDp, density)
         val shortcutKeys = config.shortcuts.take(maxIcons)
         val icons = shortcutKeys.map { key -> appRepository.iconFor(key, iconSizePx) }
         val panelHeight = (verticalPadding * 2 + icons.size.coerceAtLeast(1) * iconSizePx +

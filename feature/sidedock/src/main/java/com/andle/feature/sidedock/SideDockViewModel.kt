@@ -72,9 +72,10 @@ class SideDockViewModel @Inject constructor(
     private fun syncService(enabled: Boolean) {
         val allowed = sideDockController.canDrawOverlays()
         overlayAllowed.value = allowed
-        when {
-            enabled && allowed && !sideDockController.running.value -> sideDockController.start()
-            (!enabled || !allowed) && sideDockController.running.value -> sideDockController.stop()
+        when (com.andle.core.common.sidedock.SideDockRules.directive(enabled, allowed, sideDockController.running.value)) {
+            com.andle.core.common.sidedock.SideDockDirective.START -> sideDockController.start()
+            com.andle.core.common.sidedock.SideDockDirective.STOP -> sideDockController.stop()
+            com.andle.core.common.sidedock.SideDockDirective.KEEP -> Unit
         }
     }
 
