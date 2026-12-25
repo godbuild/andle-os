@@ -8,12 +8,17 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 |---|---|
 | Product name | Andle OS |
 | Application ID / package | `com.andle.launcher` |
-| Version | 1.2.0 (versionCode 3) |
+| Version | 1.2.1 (versionCode 4) |
 | Minimum Android | Android 10 (API 29) |
 | Target / compile SDK | Android 16 (API 36) |
 | Language | Kotlin 2.2 · Jetpack Compose · Material 3 |
 | Build system | Gradle 8.14 Kotlin DSL + Version Catalog (`gradle/libs.versions.toml`) |
 | Default palette | Deep navy `#172C48` · Primary blue `#3976C6` · Light blue `#A9C7F3` · Background `#F1F4FA` |
+
+### What's new in 1.2.1
+
+- **New brand mark.** The app logo is now the green Android mascot with a leaf and a bite. It ships as the adaptive launcher icon (foreground + white background + Android 13 monochrome themed layer, generated for every density in `app/src/main/res`), as legacy square/round mipmaps, as the in-app `AndleLogo` (`core/designsystem/src/main/res/drawable-*/andle_logo.png`, drawn on a light plate so the dark gradient stays legible in dark themes) and as the notification small icon (`platform/android/src/main/res/drawable-*/ic_stat_andle.png`).
+- **Version 1.2.1 (versionCode 4).**
 
 ### What's new in 1.2.0
 

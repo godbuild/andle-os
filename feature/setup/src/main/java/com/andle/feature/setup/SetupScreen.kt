@@ -102,7 +102,7 @@ fun SetupScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AndleLogo(size = 34.dp, paletteId = state.prefs.accentId)
+                AndleLogo(size = 34.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = "Andle OS setup",
@@ -592,7 +592,7 @@ private fun CompletionStep(state: SetupUiState) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(12.dp))
-        AndleLogo(size = 96.dp, paletteId = state.prefs.accentId)
+        AndleLogo(size = 96.dp)
         Spacer(Modifier.height(10.dp))
         Text(
             text = "You're all set",

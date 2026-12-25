@@ -22,6 +22,9 @@ data class AndlePalette(
     val accent: Color,
 )
 
+/** Light plate behind the brand mark, so its dark green gradient reads in every theme. */
+val AndleLogoPlate: Color = Color(0xFFF6FAF4)
+
 val AndlePalettes: List<AndlePalette> = listOf(
     AndlePalette(
         id = "andle",

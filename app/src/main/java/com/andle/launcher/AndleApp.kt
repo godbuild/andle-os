@@ -77,7 +77,7 @@ fun AndleApp(
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                 contentAlignment = Alignment.Center,
             ) {
-                AndleLogo(size = 76.dp, paletteId = prefs.accentId)
+                AndleLogo(size = 76.dp)
             }
             return@AndleTheme
         }

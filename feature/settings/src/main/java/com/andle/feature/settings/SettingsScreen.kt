@@ -354,7 +354,7 @@ private fun SettingsHeroCard(state: SettingsUiState, onOpenSection: (SettingsSec
         border = null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AndleLogo(size = 56.dp, paletteId = state.prefs.accentId)
+            AndleLogo(size = 56.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(

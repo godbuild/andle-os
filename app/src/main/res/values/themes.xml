@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="ic_launcher_background">#FFFFFFFF</color>
     <color name="andle_navy">#172C48</color>
     <color name="andle_primary">#3976C6</color>
     <color name="andle_background">#F1F4FA</color>

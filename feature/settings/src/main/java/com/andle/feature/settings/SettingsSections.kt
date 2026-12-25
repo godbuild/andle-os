@@ -1223,7 +1223,7 @@ internal fun AboutSection(state: SettingsUiState, viewModel: SettingsViewModel, 
     val context = LocalContext.current
     AndleCard {
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            AndleLogo(size = 76.dp, paletteId = state.prefs.accentId)
+            AndleLogo(size = 76.dp)
             Spacer(Modifier.height(12.dp))
             Text(text = "Andle OS", style = MaterialTheme.typography.headlineSmall, color = scheme.onSurface)
             Text(
