@@ -8,12 +8,19 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 |---|---|
 | Product name | Andle OS |
 | Application ID / package | `com.andle.launcher` |
-| Version | 1.2.1 (versionCode 4) |
+| Version | 1.2.2 (versionCode 5) |
 | Minimum Android | Android 10 (API 29) |
 | Target / compile SDK | Android 16 (API 36) |
 | Language | Kotlin 2.2 · Jetpack Compose · Material 3 |
 | Build system | Gradle 8.14 Kotlin DSL + Version Catalog (`gradle/libs.versions.toml`) |
 | Default palette | Deep navy `#172C48` · Primary blue `#3976C6` · Light blue `#A9C7F3` · Background `#F1F4FA` |
+
+### What's new in 1.2.2
+
+- **Install reliability fix.** The release APK is now built with R8 minification (`isMinifyEnabled = true`, `isShrinkResources = true`), which cuts the download from **29.5 MB to about 4.3 MB**. A smaller file makes the phone download far less likely to be truncated or corrupted, which is the usual cause of Android's *"App not installed"* / *"problem parsing the package"* errors on sideloaded APKs.
+- **Keep rules added** in `app/proguard-rules.pro` for the classes that are resolved by name at runtime: `WeatherWorker` (WorkManager), the notification listener and Side Dock services, and the `kotlinx.serialization` backup payloads. Hilt, Room, Compose and WorkManager keep rules come from their own libraries.
+- **Same signing key as 1.2.0/1.2.1**, so this APK updates an existing v0-delivered install in place.
+- **Version 1.2.2 (versionCode 5).**
 
 ### What's new in 1.2.1
 
@@ -64,7 +71,14 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-> **Release signing:** the `release` build type is signed with the local debug keystore so the APK installs directly for evaluation (and `isMinifyEnabled` is off so nothing is stripped). Replace `signingConfig` in `app/build.gradle.kts` with your own release keystore before distributing Andle OS publicly.
+> **Release signing:** the `release` build type is signed with the local debug keystore so the APK installs directly for evaluation. Since 1.2.2 the release build runs R8 (`isMinifyEnabled = true`, `isShrinkResources = true`); the keep rules for anything loaded by name live in `app/proguard-rules.pro`. Replace `signingConfig` in `app/build.gradle.kts` with your own release keystore before distributing Andle OS publicly.
+
+### If the APK will not install
+
+1. **Uninstall any existing Andle OS first.** A build you compiled yourself in Android Studio is signed with *your* debug key, and Android refuses to replace an app with a differently signed APK — it only shows *"App not installed"*. Remove the old copy (Settings → Apps → Andle OS → Uninstall), then install the new file.
+2. **Phone must be Android 10 or newer** (`minSdk 29`). On Android 9 and older the installer reports *"problem parsing the package"*.
+3. **Allow installs from the source you are using** — Chrome/Files → *Install unknown apps* → allow. If Play Protect shows a warning, tap **Install anyway** (the APK is signed with a debug key, not a Play key).
+4. **Check the download finished.** The APK is about **4.3 MB**; if your file manager shows a much smaller size or `0 B`, download it again (compare the SHA-256 shown with the delivery message).
 
 ### Tests
 

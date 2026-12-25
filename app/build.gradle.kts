@@ -16,8 +16,8 @@ android {
         applicationId = "com.andle.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -26,7 +26,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 keeps the download small (~29 MB unminified -> ~10 MB) so sideloading is reliable.
+            isMinifyEnabled = true
+            isShrinkResources = true
             // Evaluation builds are signed with the debug keystore so the release APK installs directly.
             // Replace this with a dedicated release keystore before distributing Andle OS publicly.
             signingConfig = signingConfigs.getByName("debug")
