@@ -43,7 +43,7 @@ import com.andle.core.designsystem.components.AndleLogo
 import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.core.designsystem.theme.LocalMotionScale
-import com.andle.feature.applibrary.AppLibraryScreen
+import com.andle.feature.categories.CategoriesScreen
 import com.andle.feature.conceal.ConcealScreen
 import com.andle.feature.home.DynamicBarHost
 import com.andle.feature.home.HomeScreen
@@ -155,14 +155,14 @@ fun AndleApp(
             composable(Routes.HOME) {
                 HomeScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                    onOpenAppLibrary = { navController.navigate(Routes.APP_LIBRARY) },
+                    onOpenCategories = { navController.navigate(Routes.CATEGORIES) },
                     onOpenConceal = { navController.navigate(Routes.CONCEAL) },
                     onOpenWallpaper = { navController.navigate(Routes.settingsSection(SettingsSection.WALLPAPER)) },
                     onOpenWeatherSettings = { navController.navigate(Routes.settingsSection(SettingsSection.WIDGETS)) },
                 )
             }
-            composable(Routes.APP_LIBRARY) {
-                AppLibraryScreen(onBack = { navController.popBackStack() })
+            composable(Routes.CATEGORIES) {
+                CategoriesScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(

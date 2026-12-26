@@ -225,9 +225,9 @@ class HomeGestureInterpreterTest {
     private val root = GestureContext()
 
     @Test
-    fun `swipe up on the home page opens the app library`() {
+    fun `swipe up on the home page opens categories`() {
         assertEquals(
-            HomeGesture.OPEN_APP_LIBRARY,
+            HomeGesture.OPEN_CATEGORIES,
             HomeGestureInterpreter.onSwipeUp(root, distanceDp = 80f),
         )
     }
@@ -239,7 +239,7 @@ class HomeGestureInterpreterTest {
 
     @Test
     fun `a long swipe up has no recents behaviour because recents was removed`() {
-        assertEquals(HomeGesture.OPEN_APP_LIBRARY, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 400f))
+        assertEquals(HomeGesture.OPEN_CATEGORIES, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 400f))
         assertFalse(HomeGesture.entries.any { it.name.contains("RECENTS") })
         assertFalse(BackAction.entries.any { it.name.contains("RECENTS") })
     }
@@ -262,7 +262,7 @@ class HomeGestureInterpreterTest {
 
     @Test
     fun `the notification and control centres were removed from home gestures`() {
-        assertEquals(listOf("NONE", "GO_HOME", "OPEN_APP_LIBRARY"), HomeGesture.entries.map { it.name })
+        assertEquals(listOf("NONE", "GO_HOME", "OPEN_CATEGORIES"), HomeGesture.entries.map { it.name })
     }
 
     @Test

@@ -722,17 +722,25 @@ internal fun SmartStackSection(state: SettingsUiState, viewModel: SettingsViewMo
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
         )
-        val stackKeys = remember(prefs.smartStackOrder) {
+        val stackWidgetIds = remember(prefs.smartStackWidgets) {
+            com.andle.core.data.prefs.decodeWidgetIdList(prefs.smartStackWidgets)
+        }
+        val stackKeys = remember(prefs.smartStackOrder, stackWidgetIds) {
             val known = listOf("clock", "weather", "calendar", "battery")
-            val configured = prefs.smartStackOrder.split(',').map { it.trim() }.filter { it in known }
-            (configured + known.filterNot { it in configured }).distinct()
+            val widgets = stackWidgetIds.map { "widget:$it" }
+            val valid = known + widgets
+            val configured = prefs.smartStackOrder.split(',').map { it.trim() }.filter { it in valid }
+            (configured + valid.filterNot { it in configured }).distinct()
         }
         stackKeys.forEachIndexed { index, key ->
-            val label = when (key) {
-                "clock" -> "Date & time"
-                "weather" -> "Weather"
-                "calendar" -> "Calendar"
-                else -> "Battery"
+            val widgetId = if (key.startsWith("widget:")) key.removePrefix("widget:").toIntOrNull() else null
+            val label = when {
+                key == "clock" -> "Date & time"
+                key == "weather" -> "Weather"
+                key == "calendar" -> "Calendar"
+                key == "battery" -> "Battery"
+                widgetId != null -> "App widget #$widgetId"
+                else -> key
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -741,6 +749,15 @@ internal fun SmartStackSection(state: SettingsUiState, viewModel: SettingsViewMo
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
+                if (widgetId != null) {
+                    IconButton(onClick = { viewModel.removeSmartStackWidget(widgetId) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "Remove $label from the Smart Stack",
+                            tint = scheme.error,
+                        )
+                    }
+                }
                 StackOrderArrow(
                     up = true,
                     description = "Move $label up",
@@ -759,6 +776,9 @@ internal fun SmartStackSection(state: SettingsUiState, viewModel: SettingsViewMo
                 }
             }
         }
+        AndleInfoNote(
+            text = "Add any installed app's widget to the stack from the Home screen: long-press an empty area → Widgets → pick \"Smart Stack\" in the picker, then choose the widget. Added widgets rotate with the other cards and can be reordered or removed here.",
+        )
     }
 }
 
@@ -834,16 +854,22 @@ internal fun NavigationSection(state: SettingsUiState, viewModel: SettingsViewMo
         )
     }
     AndleInfoNote(
-        text = "Android owns system navigation and the native notification shade: Back, Home, Recents, edge gestures and the Quick Settings pull-down all come from Android, and Andle neither draws nor replaces them.\n\nOn Andle's own screens:\n• Swipe up on Home to open the App Library page that follows the app pages; swipe up again on any layer to return Home.\n• Swipe up with two fingers on Home to open Conceal.\n• Android's Back closes the top-most Andle layer (folder, edit mode, or returns to the first page).",
+        text = "Android owns system navigation and the native notification shade: Back, Home, Recents, edge gestures and the Quick Settings pull-down all come from Android, and Andle neither draws nor replaces them.\n\nOn Andle's own screens:\n• Swipe up on Home to open the Categories page that follows the app pages; swipe up again on any layer to return Home.\n• Swipe up with two fingers on Home to open Conceal.\n• Android's Back closes the top-most Andle layer (folder, edit mode, or returns to the first page).",
     )
 }
 
-// ---------------------------------------------------------------- App Library
+// ---------------------------------------------------------------- Categories
 
 @Composable
-internal fun AppLibrarySection(state: SettingsUiState, viewModel: SettingsViewModel) {
+internal fun CategoriesSection(state: SettingsUiState, viewModel: SettingsViewModel) {
     val prefs = state.prefs
     val scheme = MaterialTheme.colorScheme
+    val hiddenKeys = remember(prefs.hiddenApps) {
+        com.andle.core.data.prefs.decodeAppKeyList(prefs.hiddenApps)
+    }
+    val hiddenApps = remember(state.apps, hiddenKeys) {
+        state.apps.filter { it.appKey in hiddenKeys }.sortedBy { it.label.lowercase() }
+    }
     AndleCard {
         AndleSwitchRow(
             title = "Adaptive suggestions",
@@ -854,17 +880,17 @@ internal fun AppLibrarySection(state: SettingsUiState, viewModel: SettingsViewMo
         )
         AndleSwitchRow(
             title = "Recently used apps",
-            subtitle = "Powers the recently used row in the App Library. Android keeps its own system Recents screen.",
+            subtitle = "Powers the recently used row on the Categories page. Android keeps its own system Recents screen.",
             checked = prefs.recentAppsEnabled,
             onCheckedChange = viewModel::setRecentAppsEnabled,
         )
         AndleSwitchRow(
-            title = "Suggestions in App Library",
+            title = "Suggestions in Categories",
             checked = prefs.showSuggestionsInLibrary,
             onCheckedChange = viewModel::setShowSuggestionsInLibrary,
         )
         AndleSwitchRow(
-            title = "Recently used row in App Library",
+            title = "Recently used row in Categories",
             checked = prefs.showRecentsRowInLibrary,
             onCheckedChange = viewModel::setShowRecentsRowInLibrary,
         )
@@ -878,9 +904,77 @@ internal fun AppLibrarySection(state: SettingsUiState, viewModel: SettingsViewMo
         AndleDivider()
         AndleSwitchRow(
             title = "Search app package names",
-            subtitle = "Also match package names such as com.example when searching the App Library.",
+            subtitle = "Also match package names such as com.example when searching Categories.",
             checked = prefs.searchMatchesPackages,
             onCheckedChange = viewModel::setSearchMatchesPackages,
+        )
+    }
+
+    AndleCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon = AndleIcons.EyeOff, tint = scheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = "Hidden apps", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(
+                    text = if (hiddenApps.isEmpty()) {
+                        "No apps are hidden. Long-press an app on Home or in Categories and choose \"Hide app\"."
+                    } else {
+                        "${hiddenApps.size} hidden from Home, the app pages, Categories, search and suggestions"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            if (hiddenApps.isNotEmpty()) {
+                AndlePillButton(text = "Show all", onClick = viewModel::unhideAllApps, filled = false)
+            }
+        }
+        hiddenApps.forEach { app ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(scheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = app.label.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSecondaryContainer,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = app.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                AndlePillButton(
+                    text = "Show",
+                    onClick = { viewModel.unhideApp(app.appKey) },
+                    filled = false,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        AndleInfoNote(
+            text = "Hidden apps stay installed and keep their data; they are only removed from Andle's Home pages, the Categories page and search. Restore one at any time with \"Show\".",
         )
     }
 
@@ -910,7 +1004,7 @@ internal fun AppLibrarySection(state: SettingsUiState, viewModel: SettingsViewMo
             onClick = viewModel::clearLocalUsage,
         )
         AndleInfoNote(
-            text = "Andle never stores or uploads usage history. Suggestions are computed on-device from Android's UsageStatsManager and work offline. Automatic categories come from app metadata and can be corrected in the App Library by long-pressing an app.",
+            text = "Andle never stores or uploads usage history. Suggestions are computed on-device from Android's UsageStatsManager and work offline. Categories are detected automatically from app metadata and can be corrected in Categories by long-pressing an app.",
         )
     }
 }

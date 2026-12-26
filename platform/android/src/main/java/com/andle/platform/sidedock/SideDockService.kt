@@ -196,6 +196,14 @@ class SideDockService : Service() {
     }
 
     private fun openDock() {
+        runCatching { openDockInternal() }.onFailure {
+            // A dock that cannot open must never take the launcher down with it.
+            Log.e(TAG, "Side Dock could not open; cleaning up", it)
+            runCatching { closeDock(animated = false) }
+        }
+    }
+
+    private fun openDockInternal() {
         if (destroyed || dockOpen) return
         if (!Settings.canDrawOverlays(this)) {
             Log.w(TAG, "Overlay permission revoked; stopping Side Dock")

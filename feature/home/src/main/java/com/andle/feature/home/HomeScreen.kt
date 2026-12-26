@@ -83,8 +83,8 @@ import com.andle.core.designsystem.components.GlassCard
 import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.core.designsystem.theme.LocalMotionScale
-import com.andle.feature.applibrary.AppIcon
-import com.andle.feature.applibrary.AppLibraryScreen
+import com.andle.feature.categories.AppIcon
+import com.andle.feature.categories.CategoriesScreen
 import com.andle.feature.widgets.ClockDateWidget
 import com.andle.feature.widgets.SmartStackConfig
 import com.andle.feature.widgets.SmartStackWidget
@@ -96,7 +96,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     onOpenSettings: () -> Unit,
-    onOpenAppLibrary: () -> Unit,
+    onOpenCategories: () -> Unit,
     onOpenConceal: () -> Unit = onOpenSettings,
     onOpenWallpaper: () -> Unit = onOpenSettings,
     onOpenWeatherSettings: () -> Unit = onOpenSettings,
@@ -185,10 +185,10 @@ fun HomeScreen(
     val handleGesture: (HomeGesture) -> Unit = { gesture ->
         when (gesture) {
             HomeGesture.GO_HOME -> goHome()
-            // The App Library is the page after the app pages: swiping up scrolls to it.
-            HomeGesture.OPEN_APP_LIBRARY -> scope.launch {
+            // The Categories page is the page after the app pages: swiping up scrolls to it.
+            HomeGesture.OPEN_CATEGORIES -> scope.launch {
                 pagerState.animateScrollToPage(
-                    state.libraryPageIndex,
+                    state.categoriesPageIndex,
                     animationSpec = tween(AndleMotion.millis(260, motionScale)),
                 )
             }
@@ -212,6 +212,7 @@ fun HomeScreen(
         state.prefs.smartStackShowBattery,
         state.prefs.smartStackStyle,
         state.prefs.smartStackOrder,
+        state.prefs.smartStackWidgets,
     ) {
         SmartStackConfig(
             rotationSeconds = WidgetRotation.fromKey(state.prefs.smartStackRotation).intervalSeconds,
@@ -221,6 +222,7 @@ fun HomeScreen(
             showBattery = state.prefs.smartStackShowBattery,
             solid = state.prefs.smartStackStyle == SmartStackStyle.SOLID.name,
             order = state.prefs.smartStackOrder,
+            widgetIds = com.andle.core.data.prefs.decodeWidgetIdList(state.prefs.smartStackWidgets),
         )
     }
 
@@ -297,16 +299,20 @@ fun HomeScreen(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val showSuggestions = state.prefs.showSuggestionsRow && state.suggestions.isNotEmpty()
                 val showSmartStack = state.prefs.showSmartStack && smartConfig.cardCount > 0
-                val fixedHeight = 40.dp +
+                // The main page carries the clock, Smart Stack and suggestions above its icons;
+                // the app pages have that whole height for their grid, so they fit more rows.
+                val headerHeight = 40.dp +
                     96.dp +
                     (if (showSmartStack) 122.dp else 0.dp) +
-                    (if (showSuggestions) 86.dp else 0.dp) +
+                    (if (showSuggestions) 86.dp else 0.dp)
+                val baseHeight = 40.dp +
                     40.dp +
                     28.dp +
                     (if (state.editMode) 58.dp else 0.dp) +
                     24.dp
                 val availableWidthDp = (maxWidth - 24.dp).value.coerceAtLeast(200f)
-                val availableHeightDp = (maxHeight - fixedHeight).value.coerceAtLeast(120f)
+                val availableHeightDp = (maxHeight - baseHeight - headerHeight).value.coerceAtLeast(120f)
+                val appsAvailableHeightDp = (maxHeight - baseHeight).value.coerceAtLeast(120f)
                 val gridSpec = remember(
                     availableWidthDp,
                     availableHeightDp,
@@ -329,12 +335,34 @@ fun HomeScreen(
                         otherSectionsHeightDp = 0f,
                     )
                 }
+                val appsGridSpec = remember(
+                    availableWidthDp,
+                    appsAvailableHeightDp,
+                    state.prefs.gridColumns,
+                    state.prefs.gridRows,
+                    state.prefs.iconSizeDp,
+                    state.prefs.horizontalSpacing,
+                    state.prefs.verticalSpacing,
+                    state.prefs.showIconLabels,
+                ) {
+                    GridMath.gridSpec(
+                        availableWidthDp = availableWidthDp,
+                        availableHeightDp = appsAvailableHeightDp,
+                        columns = state.prefs.gridColumns,
+                        configuredRows = state.prefs.gridRows,
+                        iconSizeDp = state.prefs.iconSizeDp,
+                        horizontalSpacingDp = state.prefs.horizontalSpacing,
+                        verticalSpacingDp = state.prefs.verticalSpacing,
+                        showLabels = state.prefs.showIconLabels,
+                        otherSectionsHeightDp = 0f,
+                    )
+                }
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp)
-                        .pointerInput(gestureContext, state.libraryPageIndex) {
+                        .pointerInput(gestureContext, state.categoriesPageIndex) {
                             if (gestureContext.folderOpen || gestureContext.editMode) return@pointerInput
                             val ctx = gestureContext
                             awaitEachGesture {
@@ -367,8 +395,8 @@ fun HomeScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(top = 2.dp)
-                            .pointerInput(state.editMode, state.isOnLibraryPage) {
-                                if (!state.editMode && !state.isOnLibraryPage) {
+                            .pointerInput(state.editMode, state.isOnCategoriesPage) {
+                                if (!state.editMode && !state.isOnCategoriesPage) {
                                     detectTapGestures(onLongPress = { viewModel.setEditMode(true) })
                                 }
                             },
@@ -376,6 +404,7 @@ fun HomeScreen(
                         HomePager(
                             state = state,
                             gridSpec = gridSpec,
+                            appsGridSpec = appsGridSpec,
                             appRepository = appRepository,
                             widgetHostManager = viewModel.widgetHostManager,
                             actions = actions,
@@ -386,6 +415,7 @@ fun HomeScreen(
                                     state = state,
                                     smartConfig = smartConfig,
                                     appRepository = appRepository,
+                                    widgetHostManager = viewModel.widgetHostManager,
                                     depthForeground = state.wallpaper.depthForeground,
                                     screenWidthPx = screenWidthPx,
                                     screenHeightPx = screenHeightPx,
@@ -393,9 +423,9 @@ fun HomeScreen(
                                     onLaunchApp = viewModel::launchApp,
                                 )
                             },
-                            libraryContent = {
+                            categoriesContent = {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    AppLibraryScreen(onBack = onOpenAppLibrary, embedded = true)
+                                    CategoriesScreen(onBack = onOpenCategories, embedded = true)
                                 }
                             },
                         )
@@ -509,7 +539,7 @@ fun HomeScreen(
             val existing = state.layout.folders[folderId]?.appKeys.orEmpty().toSet()
             AddAppsSheet(
                 title = "Add apps to folder",
-                apps = state.apps.filterNot { it.appKey in existing },
+                apps = state.visibleApps.filterNot { it.appKey in existing },
                 appRepository = appRepository,
                 iconPackKey = state.prefs.iconPackPackage,
                 onPick = { app -> viewModel.addAppToFolder(folderId, app) },
@@ -527,7 +557,7 @@ fun HomeScreen(
                 .orEmpty()
             AddAppsSheet(
                 title = "Add apps to this page",
-                apps = state.apps.filterNot { it.appKey in onPage },
+                apps = state.visibleApps.filterNot { it.appKey in onPage },
                 appRepository = appRepository,
                 iconPackKey = state.prefs.iconPackPackage,
                 onPick = { app -> if (currentPageId != null) viewModel.addAppToHome(app) },
@@ -576,6 +606,17 @@ fun HomeScreen(
         val onHomeFolders = layout.pages.filter { page -> page.items.any { it.type == HomeItemType.APP && it.refId == app.appKey } }
         val options = buildList {
             add(AppOption(label = "Open", icon = Icons.Rounded.PlayArrow) { viewModel.launchApp(app.appKey) })
+            if (state.editMode) {
+                val selected = app.appKey in selectedKeys
+                add(
+                    AppOption(
+                        label = if (selected) "Unselect for folder" else "Select for new folder",
+                        icon = AndleIcons.Folder,
+                    ) {
+                        selectedKeys = if (selected) selectedKeys - app.appKey else selectedKeys + app.appKey
+                    },
+                )
+            }
             if (!onHome) {
                 add(AppOption(label = "Add to Home", icon = Icons.Rounded.Add) { viewModel.addAppToHome(app) })
             }
@@ -604,6 +645,7 @@ fun HomeScreen(
                     },
                 )
             }
+            add(AppOption(label = "Hide app", icon = AndleIcons.EyeOff) { viewModel.hideApp(app) })
             add(AppOption(label = "App info", icon = Icons.Rounded.Info) { viewModel.openAppInfo(app) })
             if (!app.isSystem && app.packageName != appRepository.packageName) {
                 add(AppOption(label = "Uninstall", icon = Icons.Rounded.Delete, destructive = true) { viewModel.uninstallApp(app) })
@@ -646,6 +688,7 @@ private fun HomeMainHeader(
     state: HomeUiState,
     smartConfig: SmartStackConfig,
     appRepository: com.andle.platform.apps.AppRepository,
+    widgetHostManager: com.andle.platform.widgets.WidgetHostManager,
     depthForeground: Bitmap?,
     screenWidthPx: Int,
     screenHeightPx: Int,
@@ -715,6 +758,7 @@ private fun HomeMainHeader(
                 weather = state.weather,
                 config = smartConfig,
                 onOpenWeatherSettings = onOpenWeatherSettings,
+                widgetHostManager = widgetHostManager,
             )
         }
 

@@ -16,8 +16,8 @@ android {
         applicationId = "com.andle.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -73,7 +73,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":platform:android"))
     implementation(project(":feature:home"))
-    implementation(project(":feature:applibrary"))
+    implementation(project(":feature:categories"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:widgets"))
     implementation(project(":feature:sidedock"))

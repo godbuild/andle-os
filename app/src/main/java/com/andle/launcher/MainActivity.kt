@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import javax.inject.Inject
 
 /**
- * Single activity for the Andle launcher: Home, the App Library page, Settings, Conceal and the
+ * Single activity for the Andle launcher: Home, the Categories page, Settings, Conceal and the
  * Setup assistant are Compose destinations inside it. It extends FragmentActivity so AndroidX
  * BiometricPrompt can ask for the device biometric or screen lock before Conceal is configured.
  */

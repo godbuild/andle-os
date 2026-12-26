@@ -18,7 +18,7 @@ import javax.inject.Singleton
  * Starts and stops the Dynamic Bar overlay. It follows the same honest permission rules as the
  * Side Dock: the bar never runs without the user-granted "Display over other apps" permission and
  * stops as soon as that permission is revoked. Without the permission the bar still appears
- * inside Andle's own screens (Home, App Library, Settings).
+ * inside Andle's own screens (Home, Categories, Settings).
  */
 @Singleton
 class DynamicBarController @Inject constructor(

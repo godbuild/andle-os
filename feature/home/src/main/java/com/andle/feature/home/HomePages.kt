@@ -65,7 +65,7 @@ import com.andle.core.designsystem.components.AndleDivider
 import com.andle.core.designsystem.components.AndleIcons
 import com.andle.core.designsystem.components.GlassCard
 import com.andle.core.designsystem.theme.AndleTheme
-import com.andle.feature.applibrary.AppIcon
+import com.andle.feature.categories.AppIcon
 import com.andle.feature.widgets.HostedWidget
 import com.andle.platform.apps.AppRepository
 import com.andle.platform.widgets.WidgetHostManager
@@ -98,6 +98,7 @@ data class HomeActions(
 fun HomePager(
     state: HomeUiState,
     gridSpec: GridSpec,
+    appsGridSpec: GridSpec = gridSpec,
     appRepository: AppRepository,
     widgetHostManager: WidgetHostManager,
     actions: HomeActions,
@@ -106,8 +107,8 @@ fun HomePager(
     modifier: Modifier = Modifier,
     /** Main-home-screen content (clock, weather, Smart Stack, suggestions): Page 1 only. */
     header: (@Composable () -> Unit)? = null,
-    /** Content of the App Library page that always follows the last app page. */
-    libraryContent: (@Composable () -> Unit)? = null,
+    /** Content of the Categories page that always follows the last app page. */
+    categoriesContent: (@Composable () -> Unit)? = null,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -118,8 +119,8 @@ fun HomePager(
     ) { pageIndex ->
         val page = state.layout.pages.getOrNull(pageIndex)
         if (page == null) {
-            // Everything after the app pages is the App Library page.
-            if (libraryContent != null) libraryContent()
+            // Everything after the app pages is the Categories page.
+            if (categoriesContent != null) categoriesContent()
             return@HorizontalPager
         }
         Column(modifier = Modifier.fillMaxSize()) {
@@ -127,7 +128,7 @@ fun HomePager(
             HomePageContent(
                 page = page,
                 state = state,
-                gridSpec = gridSpec,
+                gridSpec = if (pageIndex == 0) gridSpec else appsGridSpec,
                 appRepository = appRepository,
                 widgetHostManager = widgetHostManager,
                 actions = actions,
@@ -744,9 +745,27 @@ fun HomeEditToolbar(
         ToolbarChip("Add widget", actions.onOpenWidgetPicker)
         if (selectedKeys.size >= 2) {
             ToolbarChip("New folder (${selectedKeys.size})", actions.onCreateFolder, primary = true)
+        } else if (selectedKeys.size == 1) {
+            ToolbarHint("Tap one more app to make a folder")
         }
         ToolbarChip("New page", actions.onAddPage)
         ToolbarChip("Manage pages", actions.onOpenPageManager)
+    }
+}
+
+@Composable
+private fun ToolbarHint(label: String) {
+    val colors = AndleTheme.colors
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = colors.glass.copy(alpha = 0.6f),
+        contentColor = colors.onWallpaper.copy(alpha = 0.9f),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+        )
     }
 }
 

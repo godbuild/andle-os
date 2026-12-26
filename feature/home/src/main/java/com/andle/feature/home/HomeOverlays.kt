@@ -62,7 +62,7 @@ import com.andle.core.designsystem.components.AndleIcons
 import com.andle.core.designsystem.components.AndleInfoNote
 import com.andle.core.designsystem.components.AndlePillButton
 import com.andle.core.designsystem.theme.AndleTheme
-import com.andle.feature.applibrary.AppIcon
+import com.andle.feature.categories.AppIcon
 import com.andle.platform.apps.AppRepository
 import com.andle.platform.system.SplitCapability
 

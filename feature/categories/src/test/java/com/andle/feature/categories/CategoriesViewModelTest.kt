@@ -1,4 +1,4 @@
-package com.andle.feature.applibrary
+package com.andle.feature.categories
 
 import com.andle.core.common.model.AppCategory
 import com.andle.core.common.model.HomeLayout
@@ -10,6 +10,7 @@ import com.andle.core.data.repository.HomeRepository
 import com.andle.platform.apps.AppRepository
 import com.andle.platform.apps.UsageStatsRepository
 import com.andle.platform.system.PermissionRepository
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -24,12 +25,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AppLibraryViewModelTest {
+class CategoriesViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
 
@@ -68,7 +70,7 @@ class AppLibraryViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() = AppLibraryViewModel(
+    private fun createViewModel() = CategoriesViewModel(
         appRepository = appRepository,
         categoryRepository = categoryRepository,
         usageStatsRepository = usageStatsRepository,
@@ -107,17 +109,6 @@ class AppLibraryViewModelTest {
     }
 
     @Test
-    fun `setting a correction persists through the category repository`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-        val beta = apps.last()
-
-        viewModel.setCorrection(beta, AppCategory.EDUCATION)
-        runCurrent()
-
-        coVerify { categoryRepository.setCorrection("com.example.beta", AppCategory.EDUCATION) }
-    }
-
-    @Test
     fun `search matches package names by default`() = runTest(dispatcher) {
         val viewModel = createViewModel()
         val collectJob = launch { viewModel.state.collect { } }
@@ -148,6 +139,67 @@ class AppLibraryViewModelTest {
     }
 
     @Test
+    fun `hidden apps disappear from categories and search`() = runTest(dispatcher) {
+        val beta = apps.last()
+        every { preferencesRepository.preferences } returns flowOf(
+            AndlePreferences(hiddenApps = com.andle.core.data.prefs.encodeAppKeyList(listOf(beta.appKey))),
+        )
+        val viewModel = createViewModel()
+        val collectJob = launch { viewModel.state.collect { } }
+        runCurrent()
+
+        val state = viewModel.state.value
+        assertEquals(1, state.hiddenCount)
+        assertEquals(1, state.visibleAppCount)
+        assertTrue(state.groups.none { group -> group.apps.any { it.label == "Beta Chat" } })
+        viewModel.setQuery("beta")
+        runCurrent()
+        assertTrue(viewModel.state.value.searchResults.isEmpty())
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `opening a category lists its apps and closing returns to the overview`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val collectJob = launch { viewModel.state.collect { } }
+        runCurrent()
+
+        viewModel.selectCategory(AppCategory.PRODUCTIVITY)
+        runCurrent()
+        assertEquals(AppCategory.PRODUCTIVITY, viewModel.state.value.selectedCategory)
+        assertEquals(listOf("Alpha Notes"), viewModel.state.value.categoryApps.map { it.label })
+
+        viewModel.closeCategory()
+        runCurrent()
+        assertNull(viewModel.state.value.selectedCategory)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `hiding an app persists the hidden list`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val beta = apps.last()
+
+        viewModel.hideApp(beta)
+        runCurrent()
+
+        coVerify {
+            preferencesRepository.setHiddenApps(com.andle.core.data.prefs.encodeAppKeyList(listOf(beta.appKey)))
+        }
+    }
+
+    @Test
+    fun `setting a correction persists through the category repository`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val beta = apps.last()
+
+        viewModel.setCorrection(beta, AppCategory.EDUCATION)
+        runCurrent()
+
+        coVerify { categoryRepository.setCorrection("com.example.beta", AppCategory.EDUCATION) }
+    }
+
+    @Test
     fun `recents and suggestions stay empty without usage access`() = runTest(dispatcher) {
         val viewModel = createViewModel()
         val collectJob = launch { viewModel.state.collect { } }
@@ -163,7 +215,7 @@ class AppLibraryViewModelTest {
     fun `recent apps appear when usage access is granted`() = runTest(dispatcher) {
         val now = System.currentTimeMillis()
         every { usageStatsRepository.hasUsageAccess() } returns true
-        io.mockk.coEvery { usageStatsRepository.refresh(any(), any()) } returns listOf(
+        coEvery { usageStatsRepository.refresh(any(), any()) } returns listOf(
             com.andle.core.common.model.AppUsageStat("com.example.beta", 5, now - 1_000),
             com.andle.core.common.model.AppUsageStat("com.example.alpha", 1, now - 50_000),
         )
@@ -175,60 +227,5 @@ class AppLibraryViewModelTest {
         assertEquals("Beta Chat", state.recentApps.first().label)
         assertTrue(state.suggestions.any { it.label == "Beta Chat" })
         collectJob.cancel()
-    }
-
-    @Test
-    fun `library rows keep alphabetical organisation and A to Z index targets`() {
-        val zeta = InstalledApp("com.example.zeta", "com.example.zeta.Main", "Zeta", AppCategory.OTHER, false)
-        val state = AppLibraryUiState(
-            loaded = true,
-            alphabetical = listOf(
-                AlphabetSection('A', listOf(apps[0])),
-                AlphabetSection('B', listOf(apps[1])),
-                AlphabetSection('Z', listOf(zeta)),
-            ),
-            groups = listOf(CategoryGroup(AppCategory.OTHER, listOf(apps[0], zeta))),
-            prefs = AndlePreferences(showSuggestionsInLibrary = false, showRecentsRowInLibrary = false),
-        )
-
-        val rows = buildLibraryRows(state)
-        val letters = rows.filterIsInstance<LibraryRow.LetterHeader>().map { it.letter }
-        assertEquals(listOf('A', 'B', 'Z'), letters)
-
-        val index = libraryLetterIndex(rows)
-        assertEquals(setOf('A', 'B', 'Z'), index.keys)
-        assertEquals(LibraryRow.LetterHeader('A'), rows[index.getValue('A')])
-        assertEquals(LibraryRow.LetterHeader('B'), rows[index.getValue('B')])
-        assertEquals(LibraryRow.LetterHeader('Z'), rows[index.getValue('Z')])
-        assertTrue(rows.any { it is LibraryRow.CategoryRow })
-        assertTrue(rows.filterIsInstance<LibraryRow.AppGrid>().all { it.apps.size in 1..4 })
-    }
-
-    @Test
-    fun `library rows order suggestions recent and loading sections`() {
-        val state = AppLibraryUiState(
-            loaded = false,
-            suggestions = apps,
-            recentApps = listOf(apps[1]),
-            hasUsageAccess = true,
-            prefs = AndlePreferences(showSuggestionsInLibrary = true, showRecentsRowInLibrary = true),
-        )
-
-        val rows = buildLibraryRows(state)
-        val headers = rows.filterIsInstance<LibraryRow.Header>().map { it.title }
-        assertEquals(listOf("Suggestions", "Recently used"), headers)
-        assertEquals(LibraryRow.AppGrid(apps), rows[1])
-        assertEquals(LibraryRow.AppGrid(listOf(apps[1])), rows[3])
-        assertEquals(LibraryRow.Loading, rows.last())
-        assertTrue(libraryLetterIndex(rows).isEmpty())
-
-        val noUsage = buildLibraryRows(
-            AppLibraryUiState(
-                loaded = true,
-                hasUsageAccess = false,
-                prefs = AndlePreferences(showSuggestionsInLibrary = false, showRecentsRowInLibrary = true),
-            ),
-        )
-        assertTrue(noUsage.any { it is LibraryRow.RecentEmpty && !it.hasUsageAccess })
     }
 }

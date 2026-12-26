@@ -510,4 +510,33 @@ object AndleIcons {
             moveTo(19.4f, 6.6f); lineTo(19f, 12f); lineTo(13.8f, 10.6f)
         }
     }
+
+    val Eye: ImageVector = buildIcon("Eye") {
+        stroke(2f) {
+            moveTo(2.5f, 12f)
+            curveTo(5f, 7.2f, 8.4f, 5.6f, 12f, 5.6f)
+            curveTo(15.6f, 5.6f, 19f, 7.2f, 21.5f, 12f)
+            curveTo(19f, 16.8f, 15.6f, 18.4f, 12f, 18.4f)
+            curveTo(8.4f, 18.4f, 5f, 16.8f, 2.5f, 12f)
+            close()
+            circle(12f, 12f, 3.1f)
+        }
+    }
+
+    val EyeOff: ImageVector = buildIcon("EyeOff") {
+        stroke(2f) {
+            moveTo(2.5f, 12f)
+            curveTo(4f, 8.9f, 6.4f, 6.9f, 9.4f, 6.2f)
+            moveTo(14.6f, 6.4f)
+            curveTo(17.2f, 7.2f, 19.5f, 9.1f, 21.5f, 12f)
+            curveTo(20.1f, 14.7f, 18f, 16.5f, 15.4f, 17.4f)
+            moveTo(10f, 17.7f)
+            curveTo(7.2f, 17f, 4.8f, 15.2f, 2.5f, 12f)
+            moveTo(9.9f, 9.9f)
+            curveTo(10.4f, 9.4f, 11.2f, 9f, 12f, 9f)
+            curveTo(13.7f, 9f, 15f, 10.3f, 15f, 12f)
+            curveTo(15f, 12.8f, 14.6f, 13.6f, 14.1f, 14.1f)
+            moveTo(3.5f, 3.5f); lineTo(20.5f, 20.5f)
+        }
+    }
 }

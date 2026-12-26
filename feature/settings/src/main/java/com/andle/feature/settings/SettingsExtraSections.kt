@@ -494,7 +494,7 @@ internal fun ConcealSettingsSection(onOpenConceal: () -> Unit) {
         AndlePillButton(text = "Open Conceal", onClick = onOpenConceal, modifier = Modifier.fillMaxWidth())
     }
     AndleInfoNote(
-        text = "Conceal asks for your device biometric or screen lock before it is set up or changed, and again for every unlock. On the Home screen, swipe up with two fingers to open it. Concealed files never appear in the app library, suggestions or anywhere else in Andle.",
+        text = "Conceal asks for your device biometric or screen lock before it is set up or changed, and again for every unlock. On the Home screen, swipe up with two fingers to open it. Concealed files never appear in Categories, suggestions or anywhere else in Andle.",
     )
 }
 

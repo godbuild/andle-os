@@ -3,7 +3,7 @@ package com.andle.core.common.classifier
 import com.andle.core.common.model.AppCategory
 
 /**
- * Classifies installed applications into App Library categories using
+ * Classifies installed applications into Categories using
  * the platform-provided category, a curated package map and package/label keywords.
  */
 object AppCategoryClassifier {

@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,11 +25,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.andle.core.designsystem.components.AndleFilterChip
 import com.andle.core.designsystem.components.AndleInfoNote
 import com.andle.core.designsystem.components.AndlePillButton
 import com.andle.core.designsystem.components.AndleIcons
@@ -47,6 +52,8 @@ fun WidgetPickerSheet(
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val pendingConfig by viewModel.pendingConfig.collectAsStateWithLifecycle()
+    val stackWidgetCount by viewModel.stackWidgetCount.collectAsStateWithLifecycle()
+    var toStack by remember { mutableStateOf(false) }
 
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         viewModel.onConfigureResult(result.resultCode == Activity.RESULT_OK)
@@ -75,11 +82,28 @@ fun WidgetPickerSheet(
             Text(text = "Add a widget", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Widgets come from installed apps and are hosted with Android's AppWidgetHost.",
+                text = if (toStack) {
+                    "The widget joins the Smart Stack on Page 1 and rotates with the other cards. $stackWidgetCount widget(s) in the stack."
+                } else {
+                    "Widgets come from installed apps and are hosted with Android's AppWidgetHost."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AndleFilterChip(
+                    text = "Home page",
+                    selected = !toStack,
+                    onClick = { toStack = false },
+                )
+                AndleFilterChip(
+                    text = "Smart Stack",
+                    selected = toStack,
+                    onClick = { toStack = true },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             pendingConfig?.let { pending ->
                 AndleInfoNote(text = "Finish configuring \"${pending.label}\" in the screen that just opened. The widget is added only when you confirm there.")
                 Spacer(Modifier.height(8.dp))
@@ -101,7 +125,7 @@ fun WidgetPickerSheet(
                                 .clickable {
                                     viewModel.addWidget(
                                         providerKey = provider.providerKey,
-                                        pageId = pageId,
+                                        target = if (toStack) WidgetPickTarget.SmartStack else WidgetPickTarget.HomePage(pageId),
                                         columns = columns,
                                         onAdded = onWidgetAdded,
                                     )

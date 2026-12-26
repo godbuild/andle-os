@@ -17,13 +17,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -66,7 +69,7 @@ private data class CutoutRect(val left: Int, val top: Int, val right: Int, val b
 }
 
 /**
- * The Dynamic Bar inside Andle's own screens (Home, App Library, Settings).
+ * The Dynamic Bar inside Andle's own screens (Home, Categories, Settings).
  *
  * It is drawn directly around the front camera cutout reported by Android's display cutout:
  * a black capsule that frames the camera with a theme-colored icon on one side and a count,
@@ -131,93 +134,113 @@ fun DynamicBarHost(
     val barWidth = maxOf(84.dp, cutoutWidthDp + 72.dp)
     val barHeight = maxOf(26.dp, cutoutHeightDp + 8.dp)
     val barWidthPx = with(density) { barWidth.toPx() }.toInt()
+    val barHeightPx = with(density) { barHeight.toPx() }.toInt()
     val centerXPx = cutout?.centerX ?: with(density) { configuration.screenWidthDp.dp.toPx() / 2f }.toInt()
     val leftPx = (centerXPx - barWidthPx / 2).coerceAtLeast(0)
     val topPx = cutout?.top ?: 0
     val accent = MaterialTheme.colorScheme.primary
+    // Android's status bar window sits above every app window in the status-bar band, so taps
+    // there never reach this composable. The tappable band therefore starts where the status
+    // bar ends, directly beneath the visible capsule, and opens the same expanded card.
+    val statusBarBottomPx = WindowInsets.statusBars.getBottom(density)
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(leftPx, maxOf(statusBarBottomPx, topPx)) }
+                .width(barWidth)
+                .height(30.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = "Expand Dynamic Bar",
+                ) { expanded = !expanded },
+        )
+        Box(
             modifier = Modifier
                 .offset { IntOffset(leftPx, topPx) }
-                .width(barWidth),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .width(barWidth)
+                .height(barHeight)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = "Expand Dynamic Bar",
+                ) { expanded = !expanded },
         ) {
-            Box(
-                modifier = Modifier
-                    .width(barWidth)
-                    .height(barHeight)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { expanded = !expanded },
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                val appIcon = if (activity.kind == BarActivityKind.NOTIFICATIONS) {
+                    activity.packageName?.let { pkg -> remember(pkg) { viewModel.iconForPackage(pkg) } }
+                } else {
+                    null
+                }
+                DynamicBarLeftIcon(activity = activity, appIcon = appIcon, tint = accent)
+                DynamicBarRightContent(activity = activity, mediaArt = mediaArt, tint = accent)
+            }
+            if (ordered.size > 1) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 3.dp, end = 5.dp)
+                        .size(14.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = "Next activity",
+                        ) { currentId = DynamicBarPlanner.nextId(currentId, ordered) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    val appIcon = if (activity.kind == BarActivityKind.NOTIFICATIONS) {
-                        activity.packageName?.let { pkg -> remember(pkg) { viewModel.iconForPackage(pkg) } }
-                    } else {
-                        null
-                    }
-                    DynamicBarLeftIcon(activity = activity, appIcon = appIcon, tint = accent)
-                    DynamicBarRightContent(activity = activity, mediaArt = mediaArt, tint = accent)
-                }
-                if (ordered.size > 1) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 3.dp, end = 5.dp)
-                            .size(14.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { currentId = DynamicBarPlanner.nextId(currentId, ordered) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(Modifier.size(5.dp).clip(CircleShape).background(accent))
-                    }
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(accent))
                 }
             }
+        }
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn(tween(AndleMotion.millis(200, motionScale))) +
-                    scaleIn(tween(AndleMotion.millis(220, motionScale)), initialScale = 0.94f),
-                exit = fadeOut(tween(AndleMotion.millis(140, motionScale))) +
-                    scaleOut(tween(AndleMotion.millis(160, motionScale)), targetScale = 0.96f),
-            ) {
-                DynamicBarCard(
-                    activity = activity,
-                    accent = accent,
-                    onAction = { action ->
-                        when (action) {
-                            BarActionKind.PLAY_PAUSE -> viewModel.togglePlay()
-                            BarActionKind.NEXT -> viewModel.nextTrack()
-                            BarActionKind.PREVIOUS -> viewModel.previousTrack()
-                            BarActionKind.OPEN -> {
-                                if (viewModel.open(activity)) expanded = false
-                            }
-                            BarActionKind.OPEN_APP -> {
-                                if (viewModel.openApp(activity)) expanded = false
-                            }
-                            BarActionKind.HOTSPOT_SETTINGS -> {
-                                val tether = Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                val fallback = Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                val target = runCatching { context.packageManager.resolveActivity(tether, 0) }.getOrNull()
-                                    ?.let { tether } ?: fallback
-                                runCatching { context.startActivity(target) }
-                                expanded = false
-                            }
+        // The expanded card is centered under the capsule with its own width, so it stays
+        // readable instead of being squeezed into the width of the bar.
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(AndleMotion.millis(200, motionScale))) +
+                scaleIn(tween(AndleMotion.millis(220, motionScale)), initialScale = 0.94f),
+            exit = fadeOut(tween(AndleMotion.millis(140, motionScale))) +
+                scaleOut(tween(AndleMotion.millis(160, motionScale)), targetScale = 0.96f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset { IntOffset(0, topPx + barHeightPx + with(density) { 8.dp.roundToPx() }) },
+        ) {
+            DynamicBarCard(
+                activity = activity,
+                accent = accent,
+                onAction = { action ->
+                    when (action) {
+                        BarActionKind.PLAY_PAUSE -> viewModel.togglePlay()
+                        BarActionKind.NEXT -> viewModel.nextTrack()
+                        BarActionKind.PREVIOUS -> viewModel.previousTrack()
+                        BarActionKind.OPEN -> {
+                            if (viewModel.open(activity)) expanded = false
                         }
-                    },
-                    modifier = Modifier.padding(top = 8.dp).width(minOf(barWidth, 330.dp).coerceAtLeast(280.dp)),
-                )
-            }
+                        BarActionKind.OPEN_APP -> {
+                            if (viewModel.openApp(activity)) expanded = false
+                        }
+                        BarActionKind.HOTSPOT_SETTINGS -> {
+                            val tether = Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val fallback = Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val target = runCatching { context.packageManager.resolveActivity(tether, 0) }.getOrNull()
+                                ?.let { tether } ?: fallback
+                            runCatching { context.startActivity(target) }
+                            expanded = false
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .widthIn(max = 336.dp)
+                    .fillMaxWidth(),
+            )
         }
     }
 }

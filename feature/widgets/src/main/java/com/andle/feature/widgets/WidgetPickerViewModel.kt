@@ -4,6 +4,9 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andle.core.common.model.WidgetProviderInfo
+import com.andle.core.data.prefs.AndlePreferencesRepository
+import com.andle.core.data.prefs.decodeWidgetIdList
+import com.andle.core.data.prefs.encodeWidgetIdList
 import com.andle.core.data.repository.HomeRepository
 import com.andle.platform.widgets.WidgetHostManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,12 +16,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Where a newly picked widget is placed: a Home page or the rotating Smart Stack. */
+sealed interface WidgetPickTarget {
+    data class HomePage(val pageId: Long) : WidgetPickTarget
+    data object SmartStack : WidgetPickTarget
+}
+
 /** A widget id that is waiting for its provider's configuration activity to return. */
 data class PendingWidgetConfig(
     val appWidgetId: Int,
     val providerKey: String,
     val label: String,
-    val pageId: Long,
+    val target: WidgetPickTarget,
     val columns: Int,
     val intent: Intent,
 )
@@ -27,6 +36,7 @@ data class PendingWidgetConfig(
 class WidgetPickerViewModel @Inject constructor(
     private val widgetHostManager: WidgetHostManager,
     private val homeRepository: HomeRepository,
+    private val preferencesRepository: AndlePreferencesRepository,
 ) : ViewModel() {
 
     private val _providers = MutableStateFlow<List<WidgetProviderInfo>>(emptyList())
@@ -38,18 +48,25 @@ class WidgetPickerViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** Number of app widgets currently rotating inside the Smart Stack. */
+    private val _stackWidgetCount = MutableStateFlow(0)
+    val stackWidgetCount: StateFlow<Int> = _stackWidgetCount.asStateFlow()
+
     private var configureLaunchRequestedFor: Int? = null
 
     init {
         widgetHostManager.startListening()
         refresh()
+        viewModelScope.launch {
+            _stackWidgetCount.value = decodeWidgetIdList(preferencesRepository.snapshot().smartStackWidgets).size
+        }
     }
 
     fun refresh() {
         _providers.value = widgetHostManager.installedProviders()
     }
 
-    fun addWidget(providerKey: String, pageId: Long, columns: Int, onAdded: () -> Unit = {}) {
+    fun addWidget(providerKey: String, target: WidgetPickTarget, columns: Int, onAdded: () -> Unit = {}) {
         viewModelScope.launch {
             val provider = widgetHostManager.providerInfo(providerKey)
             if (provider == null) {
@@ -68,13 +85,13 @@ class WidgetPickerViewModel @Inject constructor(
                     appWidgetId = appWidgetId,
                     providerKey = providerKey,
                     label = provider.label,
-                    pageId = pageId,
+                    target = target,
                     columns = columns,
                     intent = configureIntent,
                 )
                 return@launch
             }
-            if (persist(provider, appWidgetId, pageId, columns)) onAdded()
+            if (persist(provider, appWidgetId, target, columns)) onAdded()
         }
     }
 
@@ -105,7 +122,7 @@ class WidgetPickerViewModel @Inject constructor(
                 _message.value = "This widget is no longer available on this device."
                 return@launch
             }
-            persist(provider, pending.appWidgetId, pending.pageId, pending.columns)
+            persist(provider, pending.appWidgetId, pending.target, pending.columns)
         }
     }
 
@@ -121,24 +138,44 @@ class WidgetPickerViewModel @Inject constructor(
         _message.value = null
     }
 
-    private suspend fun persist(provider: WidgetProviderInfo, appWidgetId: Int, pageId: Long, columns: Int): Boolean {
+    private suspend fun persist(
+        provider: WidgetProviderInfo,
+        appWidgetId: Int,
+        target: WidgetPickTarget,
+        columns: Int,
+    ): Boolean {
         if (!widgetHostManager.bindAllocated(appWidgetId, provider.providerKey)) {
             widgetHostManager.deleteWidget(appWidgetId)
             _message.value = "\"${provider.label}\" could not be added. Make sure Andle OS is your default launcher, then try again."
             return false
         }
-        val colSpan = spanColumns(provider.minWidthDp, columns)
-        val rowSpan = if (provider.minHeightDp > 150) 2 else 1
-        homeRepository.addWidget(
-            pageId = pageId,
-            appWidgetId = appWidgetId,
-            providerKey = provider.providerKey,
-            packageName = provider.packageName,
-            label = provider.label,
-            colSpan = colSpan,
-            rowSpan = rowSpan,
-        )
-        _message.value = "Added \"${provider.label}\" to your home screen"
+        when (target) {
+            is WidgetPickTarget.HomePage -> {
+                val colSpan = spanColumns(provider.minWidthDp, columns)
+                val rowSpan = if (provider.minHeightDp > 150) 2 else 1
+                homeRepository.addWidget(
+                    pageId = target.pageId,
+                    appWidgetId = appWidgetId,
+                    providerKey = provider.providerKey,
+                    packageName = provider.packageName,
+                    label = provider.label,
+                    colSpan = colSpan,
+                    rowSpan = rowSpan,
+                )
+                _message.value = "Added \"${provider.label}\" to your home screen"
+            }
+            WidgetPickTarget.SmartStack -> {
+                val prefs = preferencesRepository.snapshot()
+                val ids = decodeWidgetIdList(prefs.smartStackWidgets)
+                _stackWidgetCount.value = (ids + appWidgetId).distinct().size
+                preferencesRepository.setSmartStackWidgets(encodeWidgetIdList(ids + appWidgetId))
+                val token = "widget:$appWidgetId"
+                val order = prefs.smartStackOrder.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+                if (token !in order) order.add(token)
+                preferencesRepository.setSmartStackOrder(order.joinToString(","))
+                _message.value = "Added \"${provider.label}\" to the Smart Stack"
+            }
+        }
         return true
     }
 

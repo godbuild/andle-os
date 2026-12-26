@@ -1,4 +1,4 @@
-package com.andle.feature.applibrary
+package com.andle.feature.categories
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image

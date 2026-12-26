@@ -1,6 +1,6 @@
 # Andle OS
 
-**Andle OS** is a native Android launcher and customisation environment: a responsive home screen with a Main page, application pages and an iPhone-inspired App Library page; real Android widget hosting with a rotating Smart Stack; a Dynamic Bar that frames the front-camera cutout; a floating Side Dock; an encrypted **Conceal** vault; a theme engine; wallpaper with a depth effect; and a 21-section Settings app.
+**Andle OS** is a native Android launcher and customisation environment: the original v1.2.2 main home screen (clock, weather, Smart Stack, suggestions and icons), two application pages that continue the grid, and a Categories page that follows them; real Android widget hosting with a rotating Smart Stack you can add your own widgets to; folders and hidden apps; a Dynamic Bar that frames the front-camera cutout; a floating Side Dock; an encrypted **Conceal** vault; a theme engine; wallpaper with a depth effect; and a 21-section Settings app.
 
 It is a real installable Android application (Kotlin + Jetpack Compose + Material 3), not a mock-up or a web wrapper. It can be selected as the default Home app, hosts real widgets with `AppWidgetHost`, reads real device state, and stores all configuration locally.
 
@@ -8,7 +8,7 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 |---|---|
 | Product name | Andle OS |
 | Application ID / package | `com.andle.launcher` |
-| Version | 1.3.0 (versionCode 6) |
+| Version | 1.4.0 (versionCode 7) |
 | Minimum Android | Android 10 (API 29) |
 | Target / compile SDK | Android 16 (API 36) |
 | Language | Kotlin 2.2 · Jetpack Compose · Material 3 |
@@ -18,7 +18,39 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 
 ---
 
-## 1. What is new in 1.3.0 (system-wide update)
+## 0. What is new in 1.4.0
+
+### 0.1 The main home screen is the v1.2.2 home screen again
+- 1.3.0 had cleared Page 1 of icons, leaving a large empty gap below the suggestions row. Page 1 now carries the first three rows of app icons beneath the clock, weather, Smart Stack and suggestions — exactly like v1.2.2 — while Page 2 and Page 3 continue the grid.
+- **Upgrade repair**: on first launch after installing 1.4.0 over 1.3.0, `HomeRepository.restoreMainPageApps` moves the first rows of apps from Page 2 back onto the empty Page 1 (once, guarded by `mainPageRestored`). Fresh installs seed Page 1 directly.
+- App pages now get the **full height** of the screen for their grid (the main page's header height no longer shrinks them), so the icon rows that 1.3.0 clipped at the bottom of Page 2/3 are visible again.
+
+### 0.2 Side Dock crash fixed (root cause)
+- `SideDockHandleView` and `SideDockCatcherView` registered `setOnClickListener { performClick(); … }` while overriding `performClick()` to call `super.performClick()`. `View.performClick()` invokes the registered listener, so every tap on the handle (or outside the dock) recursed infinitely and crashed the launcher with a `StackOverflowError`.
+- Both views now handle clicks directly in `performClick()` with no listener, and `SideDockService.openDock()` is wrapped so a dock that cannot open logs and cleans up instead of taking the app down.
+
+### 0.3 Dynamic Bar taps work
+- **Overlay** (`DynamicBarOverlayService`): the bar's hit rectangle is now computed whenever the view is sized/drawn (it was only set inside `onDraw`, so the first touch could miss), and expanding requests a layout pass so the card window always grows.
+- **In-app fallback** (no overlay permission): Android's status-bar window sits above every app window in the status-bar band and consumes taps there, which is why tapping the capsule did nothing. The in-app bar now also accepts taps on an invisible band directly beneath the status bar, centred on the capsule, and the expanded card is laid out with its own width (it used to be squeezed to the width of the bar).
+
+### 0.4 Categories replaces the App Library
+- The App Library is gone from the interface, settings, navigation, onboarding, README and website. The destination after the last app page is **Categories**: it lists every non-empty category as a card with its app count and a preview of its icons, opens a category to show all of its apps, searches any visible app by name (and package name when enabled), keeps the recently-used row, and still allows correcting an app's category by long-pressing it. The Gradle module is now `:feature:categories`.
+- Categories update automatically when apps are installed or removed, every app appears in exactly one category (Apps that fit nothing land in **Other**), and hidden apps are removed from every list.
+
+### 0.5 Hide apps
+- Long-press an app on Home (edit mode) or in Categories → **Hide app**. Hidden apps disappear from Home, the app pages, the dock, the Side Dock, Categories, search and suggestions without being uninstalled.
+- Restore them in **Settings → Categories → Hidden apps** (one by one or "Show all"). Preferences persist in DataStore.
+
+### 0.6 Add widgets to the Smart Stack
+- The widget picker (Home edit mode → Widgets) now has a **Home page / Smart Stack** switch. Choosing Smart Stack binds a real Android widget with `AppWidgetHost` and adds it to the rotating Smart Stack, including providers that need a configuration activity.
+- Stack order stores these as `widget:<id>` tokens alongside `clock`, `weather`, `calendar`, `battery`; Settings → Smart Stack lists them and can reorder or remove them. Rotation (5 / 15 / 30 / 60 minutes), swipe and tap cycling include the added widgets.
+
+### 0.7 Folders
+- Creating a folder is easier to find: in edit mode long-press an app → **Select for new folder**, tap one more app, then **New folder (n)**. The toolbar prompts you when exactly one app is selected. Renaming, deleting, adding/removing apps and removing a folder from Home without uninstalling still work as before.
+
+---
+
+## 1. What 1.3.0 introduced (system-wide update)
 
 ### 1.1 Screen dimensions and system interface
 - Every screen is built with `WindowInsets` (status bar, navigation bar, IME, display cutout) and `BoxWithConstraints`; icons, widgets, panels and the dock scale from the real available space (`GridMath.gridSpec` adapts columns, rows, icon size and spacing so nothing overlaps or clips on any density or aspect ratio).
@@ -44,16 +76,16 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 - Crash hardening from 1.2.0 retained (guarded `addView`/`removeView`, foreground-start failure stops the service, hardware bitmaps copied, views removed after the touch frame, single instance).
 - Both overlays are owned by `OverlayServiceCoordinator`: they start when enabled and Andle is default Home or foreground, stop when the role is lost or the permission is revoked, and never touch another launcher's overlays.
 
-### 1.4 Home screen reorganisation
-- **Page 1 — Main**: Smart Stack, the two primary widgets (clock + weather), application suggestions and any widgets the user adds.
-- **Page 2 / Page 3 — Applications**: app grids filled to the grid's capacity; in a fresh install apps spill onto further pages automatically when a page is full (capacity-aware seeding in `HomeRepository`).
-- **Following the last page — App Library page**, always rendered inside the Home pager. Extra pages can still be added.
-- Existing layouts are never re-seeded: the new structure applies to fresh installs only.
+### 1.4 Home screen structure
+- **Page 1 — Main**: clock + weather, Smart Stack, suggestions, the first three rows of app icons (like v1.2.2) and any widgets the user adds.
+- **Page 2 / Page 3 — Applications**: the app grid continues with the full available height; apps spill onto further pages automatically when a page is full (capacity-aware seeding in `HomeRepository`).
+- **Following the last page — Categories**, always rendered inside the Home pager. Extra pages can still be added.
+- Existing layouts are never re-seeded; the 1.4.0 upgrade repair only runs once on an empty main page.
 
-### 1.5 App Library
-- Categories (Social, Productivity, Entertainment, Games, Education, Finance, Utilities, Photography, Communication, Other) are **expandable stacks you swipe between horizontally** (`HorizontalPager`), each stack expanding in place.
-- Search bar at the top; results alphabetical with letter headers; matches app names and (optionally) package names.
-- Recently used row; app actions (open, add to Home, app info, uninstall, move to a category, reset category).
+### 1.5 Categories
+- A 2-column grid of category cards (Social, Productivity, Entertainment, Games, Education, Finance, Utilities, Photography, Communication, Other) — each shows the category name, app count and a preview of its icons. Tapping a card opens the category and lists every app in it.
+- Search field at the top; results alphabetical with letter headers; matches app names and (optionally) package names. Hidden apps never appear.
+- Recently used row (when usage access is granted) and an app action sheet (open, add to Home, hide, app info, uninstall, move to a category, reset category).
 - Live updates on install/uninstall/change via the package broadcast flow; missing icons fall back to a placeholder inside `AppIcon`.
 
 ### 1.6 Home gestures and editing
@@ -80,7 +112,7 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 - Categories swiped horizontally: **Pictures, Audio, Videos, Documents, Other**. Import through the Storage Access Framework (multiple files), encrypted previews (images inline; other types decrypted to app-private cache only), export after authentication, delete, storage totals.
 - Five wrong attempts require the recovery question; correct answers allow choosing a new PIN/pattern (the master key is re-wrapped, files stay intact); wrong recovery answers are throttled with an expanding lockout and only true/false is revealed. Changing the PIN/pattern and the recovery question is available after authentication in Conceal's settings.
 - **Intruder Selfie** (opt-in, asks CAMERA permission): after 3 failed attempts while the unlock screen is in the foreground, a front-camera photo is captured with Camera2, sealed with an Android Keystore AES key and shown only inside the unlocked vault (newest 20 kept). No background camera use.
-- Concealed files live in app-private storage (`allowBackup=false`) and never appear in the App Library, suggestions or anywhere else in Andle.
+- Concealed files live in app-private storage (`allowBackup=false`) and never appear in the Categories, suggestions or anywhere else in Andle.
 
 ### 1.11 Split screen and floating windows
 - **Split Screen** setting: capability detection (low-RAM devices are excluded; each app's multi-window declaration is checked), pick two apps, ask Android with adjacent launch + launch bounds. Unsupported cases display exactly **"This is not supported by your device."**
@@ -104,7 +136,7 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 - Updates shows exactly: *"Users can check for new Andle OS releases by visiting GitHub and opening the Releases section."* with a working link to **https://github.com/godbuild/andle-os/releases** and an optional "Check now" that reads the latest release from the GitHub API. Andle does not claim automatic updates.
 
 ### 1.16 Settings (21 sections, searchable)
-Home screen · Application icons · Widgets · Smart Stack · Bottom Dock · Side Dock · Dynamic Bar · Wallpaper · Themes · Status Bar · Gesture and Navigation · Conceal · Split Screen · Floating Windows · App Library · Privacy & Permissions · Backup & Restore · Setup Assistant · Feedback · Updates · About Andle OS. Every control is wired to the repository — there are no decorative switches — and preferences persist in DataStore.
+Home screen · Application icons · Widgets · Smart Stack · Bottom Dock · Side Dock · Dynamic Bar · Wallpaper · Themes · Status Bar · Gesture and Navigation · Conceal · Split Screen · Floating Windows · Categories · Privacy & Permissions · Backup & Restore · Setup Assistant · Feedback · Updates · About Andle OS. Every control is wired to the repository — there are no decorative switches — and preferences persist in DataStore.
 
 ### 1.17 Overlay and gesture management
 - `OverlayServiceCoordinator` owns Side Dock and Dynamic Bar lifecycles independently under one Home-role/foreground policy; permissions are requested only when needed (overlay, notifications, usage, phone state, camera, location).
@@ -126,7 +158,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :app:assembleRelease    # app\build\outputs\apk\release\app-release.apk (R8 minified)
 
 # JVM unit tests
-.\gradlew.bat :core:common:test :feature:home:testDebugUnitTest :feature:applibrary:testDebugUnitTest :app:testDebugUnitTest
+.\gradlew.bat :core:common:test :feature:home:testDebugUnitTest :feature:categories:testDebugUnitTest :app:testDebugUnitTest
 ```
 
 The release build type is signed with the local debug keystore so evaluation APKs install directly; replace `signingConfig` in `app/build.gradle.kts` with your own release keystore before distributing publicly. The APK is R8-minified and about 44 MB: the bundled on-device ML Kit selfie-segmentation engine carries ~18 MB of native code each for `arm64-v8a` and `armeabi-v7a`. The debug APK also ships the x86 emulator ABIs.
@@ -178,9 +210,9 @@ platform/android/        Android integrations: app repository, notifications, Dy
                          (repository, controller, overlay service/view), Side Dock service/views,
                          Conceal vault + intruder capture, wallpaper controller (ML Kit depth),
                          weather providers + location, split screen, floating windows, overlays
-feature/home/            Home screen, Main header, pager (Main / app pages / App Library page),
+feature/home/            Home screen, Main header, pager (Main / app pages / Categories page),
                          edit dock, Dynamic Bar host, widget picker
-feature/applibrary/      App Library (category stacks, top search, recents, app actions)
+feature/categories/      Categories (category stacks, top search, recents, app actions)
 feature/widgets/         Andle widgets and Smart Stack, hosted widget wrapper
 feature/sidedock/        Side Dock settings (14 apps, live preview)
 feature/conceal/         Conceal UI (activation, PIN/pattern, recovery, vault, settings)
@@ -190,7 +222,7 @@ feature/setup/           Setup Assistant
 
 ## 6. Tests
 
-JVM unit tests cover the pure logic and view models: classification, grid/device matrix, gestures, layout ops, notifications, setup steps, Side Dock rules (including the 14-app capacity and plus-button slots), suggestions, backup JSON, Home + App Library view models, motion, the Dynamic Bar planner (ordering, cycling, counts, charging states), Smart Stack rotation order and Conceal cryptography. Instrumented Compose tests (status bar, controls, switch rows) need a connected device or emulator.
+JVM unit tests cover the pure logic and view models: classification, grid/device matrix, gestures, layout ops, notifications, setup steps, Side Dock rules (including the 14-app capacity and plus-button slots), suggestions, backup JSON, Home + Categories view models, motion, the Dynamic Bar planner (ordering, cycling, counts, charging states), Smart Stack rotation order and Conceal cryptography. Instrumented Compose tests (status bar, controls, switch rows) need a connected device or emulator.
 
 ## 7. License
 

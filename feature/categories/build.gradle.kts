@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace = "com.andle.feature.applibrary"
+    namespace = "com.andle.feature.categories"
     compileSdk = 36
 
     defaultConfig {

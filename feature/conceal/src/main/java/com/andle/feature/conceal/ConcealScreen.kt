@@ -372,7 +372,7 @@ private fun ConcealIntro(onStart: () -> Unit, onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             text = "Conceal stores pictures, audio, videos, documents and other files encrypted on this device. " +
-                "They never appear in the app library, suggestions or anywhere else in Andle OS.",
+                "They never appear in Categories, suggestions or anywhere else in Andle OS.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

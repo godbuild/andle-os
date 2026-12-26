@@ -56,34 +56,64 @@ data class SmartStackConfig(
     val showBattery: Boolean = true,
     val solid: Boolean = false,
     val order: String = "clock,weather,calendar,battery",
+    /** App widget ids the user added to the Smart Stack from the widget picker. */
+    val widgetIds: List<Int> = emptyList(),
 ) {
     val cardCount: Int
-        get() = listOf(showClock, showWeather, showCalendar, showBattery).count { it }
+        get() = orderedCards().size
 
-    /** Cards in user order; unknown keys are ignored and defaults are appended. */
+    /**
+     * Cards in user order. Built-in cards are "clock", "weather", "calendar" and "battery";
+     * user-added widgets are "widget:<appWidgetId>". Unknown keys are ignored and any enabled
+     * card that is missing from the order is appended.
+     */
     fun orderedCards(): List<SmartCard> {
-        val configured = order.split(',').mapNotNull { key ->
-            when (key.trim()) {
-                "clock" -> SmartCard.CLOCK
-                "weather" -> SmartCard.WEATHER
-                "calendar" -> SmartCard.CALENDAR
-                "battery" -> SmartCard.BATTERY
-                else -> null
+        val tokens = order.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val ordered = buildList {
+            tokens.forEach { token ->
+                when (token) {
+                    "clock" -> if (showClock) add(SmartCard.CLOCK)
+                    "weather" -> if (showWeather) add(SmartCard.WEATHER)
+                    "calendar" -> if (showCalendar) add(SmartCard.CALENDAR)
+                    "battery" -> if (showBattery) add(SmartCard.BATTERY)
+                    else -> {
+                        val id = token.removePrefix("widget:").toIntOrNull()
+                        if (token.startsWith("widget:") && id != null && id in widgetIds) {
+                            add(SmartCard.AppWidget(id))
+                        }
+                    }
+                }
+            }
+            builtInCards().forEach { card ->
+                if (card.enabled() && card !in this) add(card)
+            }
+            widgetIds.forEach { id ->
+                val card = SmartCard.AppWidget(id)
+                if (card !in this) add(card)
             }
         }
-        val all = configured + SmartCard.entries.filterNot { it in configured }
-        return all.filter { card ->
-            when (card) {
-                SmartCard.CLOCK -> showClock
-                SmartCard.WEATHER -> showWeather
-                SmartCard.CALENDAR -> showCalendar
-                SmartCard.BATTERY -> showBattery
-            }
-        }.distinct()
+        return ordered.distinct()
+    }
+
+    private fun builtInCards(): List<SmartCard> =
+        listOf(SmartCard.CLOCK, SmartCard.WEATHER, SmartCard.CALENDAR, SmartCard.BATTERY)
+
+    private fun SmartCard.enabled(): Boolean = when (this) {
+        SmartCard.CLOCK -> showClock
+        SmartCard.WEATHER -> showWeather
+        SmartCard.CALENDAR -> showCalendar
+        SmartCard.BATTERY -> showBattery
+        is SmartCard.AppWidget -> true
     }
 }
 
-enum class SmartCard { CLOCK, WEATHER, CALENDAR, BATTERY }
+sealed interface SmartCard {
+    data object CLOCK : SmartCard
+    data object WEATHER : SmartCard
+    data object CALENDAR : SmartCard
+    data object BATTERY : SmartCard
+    data class AppWidget(val appWidgetId: Int) : SmartCard
+}
 
 /**
  * Smart Stack: a glass deck of Andle widgets. Swipe vertically or tap to cycle; it can rotate
@@ -96,6 +126,7 @@ fun SmartStackWidget(
     config: SmartStackConfig,
     modifier: Modifier = Modifier,
     onOpenWeatherSettings: (() -> Unit)? = null,
+    widgetHostManager: com.andle.platform.widgets.WidgetHostManager? = null,
 ) {
     val cards = config.orderedCards()
     if (cards.isEmpty()) return
@@ -155,7 +186,8 @@ fun SmartStackWidget(
             label = "smartStackCard",
         ) { current ->
             Box(modifier = Modifier.fillMaxSize()) {
-                when (cards[current]) {
+                val card = cards.getOrNull(current) ?: return@AnimatedContent
+                when (card) {
                     SmartCard.CLOCK -> Row(verticalAlignment = Alignment.CenterVertically) {
                         ClockDateWidget(
                             status = status,
@@ -218,6 +250,24 @@ fun SmartStackWidget(
                         contentColor = colors.onWallpaper,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    is SmartCard.AppWidget -> {
+                        val host = widgetHostManager
+                        if (host != null) {
+                            androidx.compose.runtime.key(card.appWidgetId) {
+                                HostedWidget(
+                                    appWidgetId = card.appWidgetId,
+                                    widgetHostManager = host,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Widget unavailable",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onWallpaper,
+                            )
+                        }
+                    }
                 }
 
                 if (cards.size > 1) {

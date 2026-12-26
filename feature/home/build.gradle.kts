@@ -39,7 +39,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":platform:android"))
     implementation(project(":feature:widgets"))
-    implementation(project(":feature:applibrary"))
+    implementation(project(":feature:categories"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.navigation.compose)

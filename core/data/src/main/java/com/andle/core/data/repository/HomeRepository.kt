@@ -68,13 +68,13 @@ class HomeRepository @Inject constructor(
     }.distinctUntilChanged()
 
     /**
-     * Default home screen structure for a fresh install:
+     * Default home screen structure for a fresh install, matching the v1.2.2 main home:
      *
-     * - Page 1: Main home screen (Smart Stack, the two primary widgets, suggestions and any
-     *   widgets the user adds later) — the page itself starts with no app icons.
-     * - Page 2 and Page 3: application pages.
-     * - Further pages are created on demand when an application page is full, and the App
-     *   Library always follows the last page in the Home pager.
+     * - Page 1: the main home screen — clock, weather, Smart Stack, suggestions and the first
+     *   rows of application icons, exactly like the original home screen.
+     * - Page 2 and Page 3: application pages that continue the grid.
+     * - Further pages are created on demand when an application page is full, and the Categories
+     *   page always follows the last page in the Home pager.
      *
      * Existing layouts are never touched: seeding only happens while no page exists.
      */
@@ -84,39 +84,25 @@ class HomeRepository @Inject constructor(
             val pageIds = (0..DEFAULT_APP_PAGES).map { index -> homeDao.insertPage(HomePageEntity(pageIndex = index)) }
             val candidates = apps.filter { !it.isSystem }.sortedBy { it.label.lowercase() }
                 .ifEmpty { apps.sortedBy { it.label.lowercase() } }
-            val capacity = (columns.coerceIn(3, 6) * rows.coerceIn(4, 7)).coerceAtLeast(12)
+            val columnsSafe = columns.coerceIn(3, 6)
+            val capacity = (columnsSafe * rows.coerceIn(4, 7)).coerceAtLeast(12)
+            val mainCapacity = (columnsSafe * MAIN_PAGE_ROWS).coerceAtLeast(8)
             var offset = 0
+            // Page 1 is the original main home: icons sit below the widgets and suggestions.
+            val mainSlice = candidates.take(mainCapacity)
+            offset = mainSlice.size
+            insertAppItems(pageIds[0], mainSlice)
             for (pageIndex in 1..DEFAULT_APP_PAGES) {
                 val slice = candidates.drop(offset).take(capacity)
                 offset += slice.size
-                if (slice.isNotEmpty()) {
-                    homeDao.insertItems(
-                        slice.mapIndexed { position, app ->
-                            HomeItemEntity(
-                                pageId = pageIds[pageIndex],
-                                type = HomeItemType.APP.name,
-                                refId = app.appKey,
-                                position = position,
-                            )
-                        },
-                    )
-                }
+                insertAppItems(pageIds[pageIndex], slice)
             }
             var nextIndex = DEFAULT_APP_PAGES + 1
             while (offset < candidates.size) {
                 val slice = candidates.drop(offset).take(capacity)
                 offset += slice.size
                 val pageId = homeDao.insertPage(HomePageEntity(pageIndex = nextIndex++))
-                homeDao.insertItems(
-                    slice.mapIndexed { position, app ->
-                        HomeItemEntity(
-                            pageId = pageId,
-                            type = HomeItemType.APP.name,
-                            refId = app.appKey,
-                            position = position,
-                        )
-                    },
-                )
+                insertAppItems(pageId, slice)
             }
             if (dockDao.count() == 0) {
                 val dockApps = candidates.take(4)
@@ -129,9 +115,59 @@ class HomeRepository @Inject constructor(
         }
     }
 
+    private suspend fun insertAppItems(pageId: Long, apps: List<InstalledApp>, startPosition: Int = 0) {
+        if (apps.isEmpty()) return
+        homeDao.insertItems(
+            apps.mapIndexed { index, app ->
+                HomeItemEntity(
+                    pageId = pageId,
+                    type = HomeItemType.APP.name,
+                    refId = app.appKey,
+                    position = startPosition + index,
+                )
+            },
+        )
+    }
+
+    /**
+     * One-time repair for layouts created by 1.3.0, whose main page was left without icons:
+     * moves the first rows of the next application page onto an empty Page 1 so the home screen
+     * looks like v1.2.2 again. Runs only while Page 1 is completely empty.
+     */
+    suspend fun restoreMainPageApps(columns: Int = 4): Boolean = database.withTransaction {
+        val pages = homeDao.pagesOnce().sortedBy { it.pageIndex }
+        if (pages.size < 2) return@withTransaction false
+        val mainPage = pages.first()
+        if (homeDao.itemsForPage(mainPage.id).isNotEmpty()) return@withTransaction false
+        val source = pages.drop(1).firstOrNull { page ->
+            homeDao.itemsForPage(page.id).any { it.type == HomeItemType.APP.name }
+        } ?: return@withTransaction false
+        val wanted = (columns.coerceIn(3, 6) * MAIN_PAGE_ROWS).coerceAtLeast(8)
+        val moving = homeDao.itemsForPage(source.id)
+            .filter { it.type == HomeItemType.APP.name }
+            .take(wanted)
+        if (moving.isEmpty()) return@withTransaction false
+        homeDao.insertItems(
+            moving.mapIndexed { index, item ->
+                HomeItemEntity(
+                    pageId = mainPage.id,
+                    type = item.type,
+                    refId = item.refId,
+                    position = index,
+                )
+            },
+        )
+        moving.forEach { homeDao.deleteItem(it.id) }
+        compactPage(source.id)
+        true
+    }
+
     private companion object {
         /** Pages 2 and 3 are the default application pages; Page 1 is the Main home screen. */
         const val DEFAULT_APP_PAGES = 2
+
+        /** Icon rows kept on the main home page, under the clock, widgets and suggestions. */
+        const val MAIN_PAGE_ROWS = 3
     }
 
     suspend fun addPage(): Long = database.withTransaction {

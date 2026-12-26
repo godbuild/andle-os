@@ -40,7 +40,8 @@ fun AndlePreferences.toSideDockConfig(): SideDockConfig = SideDockConfig(
     handleWidthDp = sideDockHandleWidthDp,
     edgeSensitivityDp = sideDockEdgeSensitivity,
     autoHide = sideDockAutoHide,
-    shortcuts = decodeShortcutList(sideDockShortcuts),
+    shortcuts = decodeShortcutList(sideDockShortcuts)
+        .filterNot { it in com.andle.core.data.prefs.decodeAppKeyList(hiddenApps) },
 )
 
 @Singleton

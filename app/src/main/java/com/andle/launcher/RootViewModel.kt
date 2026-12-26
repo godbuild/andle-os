@@ -46,7 +46,7 @@ class RootViewModel @Inject constructor(
 
 object Routes {
     const val HOME = "home"
-    const val APP_LIBRARY = "applibrary"
+    const val CATEGORIES = "categories"
     const val SETTINGS = "settings"
     const val SETTINGS_SECTION = "settings/{section}"
     const val SETUP = "setup"

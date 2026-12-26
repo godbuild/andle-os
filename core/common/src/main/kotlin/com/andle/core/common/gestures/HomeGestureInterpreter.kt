@@ -3,7 +3,7 @@ package com.andle.core.common.gestures
 enum class HomeGesture {
     NONE,
     GO_HOME,
-    OPEN_APP_LIBRARY,
+    OPEN_CATEGORIES,
 }
 
 enum class BackAction { CLOSE_PANEL, CLOSE_FOLDER, EXIT_EDIT, GO_HOME_PAGE, NONE }
@@ -30,7 +30,7 @@ data class GestureContext(
  * shade / Quick Settings: Andle does not intercept edge swipes or top-edge pull-downs, so the
  * native shade always opens. These rules only interpret swipes on Andle's own Home surface:
  *
- * - swipe up opens the App Library (the page after the app pages); with a layer open it returns Home,
+ * - swipe up opens Categories (the page after the app pages); with a layer open it returns Home,
  * - the two-finger upward swipe opens Conceal and is handled separately by the Home screen,
  * - Back comes from Android and closes the top-most Andle layer first.
  */
@@ -41,7 +41,7 @@ object HomeGestureInterpreter {
     fun onSwipeUp(context: GestureContext, distanceDp: Float): HomeGesture = when {
         distanceDp < SWIPE_UP_THRESHOLD_DP -> HomeGesture.NONE
         context.panelOpen || context.hasOpenLayer -> HomeGesture.GO_HOME
-        else -> HomeGesture.OPEN_APP_LIBRARY
+        else -> HomeGesture.OPEN_CATEGORIES
     }
 
     /** True when a two-finger upward swipe is long enough to open Conceal. */

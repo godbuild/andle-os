@@ -1,4 +1,4 @@
-package com.andle.feature.applibrary
+package com.andle.feature.categories
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +8,8 @@ import com.andle.core.common.model.InstalledApp
 import com.andle.core.common.suggestions.SuggestionEngine
 import com.andle.core.data.prefs.AndlePreferences
 import com.andle.core.data.prefs.AndlePreferencesRepository
+import com.andle.core.data.prefs.decodeAppKeyList
+import com.andle.core.data.prefs.encodeAppKeyList
 import com.andle.core.data.repository.CategoryRepository
 import com.andle.core.data.repository.HomeRepository
 import com.andle.platform.apps.AppRepository
@@ -27,71 +29,29 @@ import javax.inject.Inject
 
 data class CategoryGroup(val category: AppCategory, val apps: List<InstalledApp>)
 
-data class AlphabetSection(val letter: Char, val apps: List<InstalledApp>)
-
-/** A row of the App Library home list, so the screen and the A–Z index share one layout model. */
-sealed interface LibraryRow {
-    data class Header(val title: String, val subtitle: String? = null) : LibraryRow
-    data class AppGrid(val apps: List<InstalledApp>) : LibraryRow
-    data class RecentEmpty(val hasUsageAccess: Boolean) : LibraryRow
-    data class CategoryRow(val groups: List<CategoryGroup>) : LibraryRow
-    data class LetterHeader(val letter: Char) : LibraryRow
-    data object Loading : LibraryRow
-}
-
-/**
- * Builds the App Library rows: suggestions, recently used, category cards and the alphabetical
- * A–Z listing — the alphabetical organisation and A–Z navigation are preserved even though the
- * search field now sits at the bottom of the screen.
- */
-fun buildLibraryRows(state: AppLibraryUiState): List<LibraryRow> = buildList {
-    if (state.prefs.showSuggestionsInLibrary && state.suggestions.isNotEmpty()) {
-        add(LibraryRow.Header("Suggestions", "Local picks based on your usage and the time of day"))
-        state.suggestions.take(4).chunked(4).forEach { add(LibraryRow.AppGrid(it)) }
-    }
-    if (state.prefs.showRecentsRowInLibrary) {
-        add(LibraryRow.Header("Recently used"))
-        if (state.recentApps.isNotEmpty()) {
-            state.recentApps.take(8).chunked(4).forEach { add(LibraryRow.AppGrid(it)) }
-        } else {
-            add(LibraryRow.RecentEmpty(state.hasUsageAccess))
-        }
-    }
-    if (state.groups.isNotEmpty()) {
-        add(LibraryRow.Header("Categories", "Grouped on this device. Long-press any app to correct its category."))
-        state.groups.chunked(2).forEach { add(LibraryRow.CategoryRow(it)) }
-    }
-    if (state.alphabetical.isNotEmpty()) {
-        add(LibraryRow.Header("All apps", "${state.alphabetical.sumOf { it.apps.size }} apps installed"))
-        state.alphabetical.forEach { section ->
-            add(LibraryRow.LetterHeader(section.letter))
-            section.apps.chunked(4).forEach { add(LibraryRow.AppGrid(it)) }
-        }
-    }
-    if (!state.loaded) add(LibraryRow.Loading)
-}
-
-/** Maps each letter header to its position in [buildLibraryRows] for the A–Z index rail. */
-fun libraryLetterIndex(rows: List<LibraryRow>): Map<Char, Int> =
-    rows.mapIndexedNotNull { index, row -> if (row is LibraryRow.LetterHeader) row.letter to index else null }.toMap()
-
-data class AppLibraryUiState(
+data class CategoriesUiState(
     val loaded: Boolean = false,
     val query: String = "",
     val selectedCategory: AppCategory? = null,
+    /** Apps of [selectedCategory], alphabetical. Empty when no category is open. */
     val categoryApps: List<InstalledApp> = emptyList(),
+    /** Every non-empty category with its apps, in [AppCategory] order. */
     val groups: List<CategoryGroup> = emptyList(),
-    val alphabetical: List<AlphabetSection> = emptyList(),
+    /** Matches for the current search query, alphabetical. Hidden apps are never included. */
     val searchResults: List<InstalledApp> = emptyList(),
     val recentApps: List<InstalledApp> = emptyList(),
     val suggestions: List<InstalledApp> = emptyList(),
     val corrections: Map<String, AppCategory> = emptyMap(),
     val hasUsageAccess: Boolean = false,
+    /** How many installed apps the user has hidden from Home and Categories. */
+    val hiddenCount: Int = 0,
     val prefs: AndlePreferences = AndlePreferences(),
-)
+) {
+    val visibleAppCount: Int get() = groups.sumOf { it.apps.size }
+}
 
 @HiltViewModel
-class AppLibraryViewModel @Inject constructor(
+class CategoriesViewModel @Inject constructor(
     val appRepository: AppRepository,
     private val categoryRepository: CategoryRepository,
     private val usageStatsRepository: UsageStatsRepository,
@@ -112,7 +72,7 @@ class AppLibraryViewModel @Inject constructor(
     private val correctionsFlow = categoryRepository.corrections.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     private val prefsFlow = preferencesRepository.preferences.stateIn(viewModelScope, SharingStarted.Eagerly, AndlePreferences())
 
-    val state: StateFlow<AppLibraryUiState> = combine(
+    val state: StateFlow<CategoriesUiState> = combine(
         appsFlow,
         correctionsFlow,
         prefsFlow,
@@ -128,7 +88,7 @@ class AppLibraryViewModel @Inject constructor(
             usage = usageAndAccess.first,
             hasUsage = usageAndAccess.second,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppLibraryUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CategoriesUiState())
 
     init {
         viewModelScope.launch {
@@ -149,11 +109,15 @@ class AppLibraryViewModel @Inject constructor(
         selected: AppCategory?,
         usage: List<AppUsageStat>,
         hasUsage: Boolean,
-    ): AppLibraryUiState {
-        val effective = apps.map { app ->
-            val override = corrections[app.packageName]
-            if (override != null) app.copy(category = override) else app
-        }
+    ): CategoriesUiState {
+        val hidden = decodeAppKeyList(prefs.hiddenApps)
+        // Hidden apps never reach any list, so they cannot show up twice or in search.
+        val effective = apps
+            .filterNot { it.appKey in hidden }
+            .map { app ->
+                val override = corrections[app.packageName]
+                if (override != null) app.copy(category = override) else app
+            }
         val trimmed = query.trim()
         val searchResults = if (trimmed.isEmpty()) {
             emptyList()
@@ -167,10 +131,6 @@ class AppLibraryViewModel @Inject constructor(
             val inCategory = effective.filter { it.category == category }.sortedBy { it.label.lowercase() }
             if (inCategory.isEmpty()) null else CategoryGroup(category, inCategory)
         }
-        val alphabetical = effective
-            .groupBy { it.label.firstOrNull()?.uppercaseChar() ?: '#' }
-            .toSortedMap()
-            .map { AlphabetSection(it.key, it.value.sortedBy { app -> app.label.lowercase() }) }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val recent = if (prefs.recentAppsEnabled && hasUsage) {
             SuggestionEngine.recentApps(effective, usage, 8)
@@ -182,18 +142,18 @@ class AppLibraryViewModel @Inject constructor(
         } else {
             emptyList()
         }
-        return AppLibraryUiState(
+        return CategoriesUiState(
             loaded = apps.isNotEmpty(),
             query = query,
             selectedCategory = selected,
             categoryApps = selected?.let { cat -> effective.filter { it.category == cat }.sortedBy { it.label.lowercase() } } ?: emptyList(),
             groups = groups,
-            alphabetical = alphabetical,
             searchResults = searchResults,
             recentApps = recent,
             suggestions = suggestions,
             corrections = corrections,
             hasUsageAccess = hasUsage,
+            hiddenCount = hidden.size,
             prefs = prefs,
         )
     }
@@ -205,6 +165,11 @@ class AppLibraryViewModel @Inject constructor(
 
     fun selectCategory(category: AppCategory?) {
         selectedCategory.value = category
+        if (category != null) query.value = ""
+    }
+
+    fun closeCategory() {
+        selectedCategory.value = null
     }
 
     fun consumeMessage() {
@@ -248,6 +213,15 @@ class AppLibraryViewModel @Inject constructor(
             }
             val added = homeRepository.addAppToPage(pageId, app.appKey)
             _messages.value = if (added) "${app.label} added to Home" else "${app.label} is already on Home"
+        }
+    }
+
+    /** Hides an app from Home, the app pages and Categories. Restore it in Settings → Categories. */
+    fun hideApp(app: InstalledApp) {
+        viewModelScope.launch {
+            val current = decodeAppKeyList(prefsFlow.value.hiddenApps)
+            preferencesRepository.setHiddenApps(encodeAppKeyList(current + app.appKey))
+            _messages.value = "${app.label} hidden. Restore it in Settings → Categories."
         }
     }
 

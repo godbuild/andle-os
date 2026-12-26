@@ -47,14 +47,16 @@ internal class SideDockHandleView(
         isClickable = true
         contentDescription = "Open Andle side dock"
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setOnClickListener {
-            performClick()
-            onTap()
-        }
     }
 
+    /**
+     * Handled directly instead of through setOnClickListener: View.performClick() invokes a
+     * registered listener, so a listener that calls performClick() again recurses until the
+     * stack overflows and the launcher crashes the moment the handle is tapped.
+     */
     override fun performClick(): Boolean {
         super.performClick()
+        onTap()
         return true
     }
 
@@ -310,14 +312,12 @@ internal class SideDockCatcherView(
         isFocusable = false
         isFocusableInTouchMode = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        setOnClickListener {
-            performClick()
-            onDismiss()
-        }
     }
 
+    /** Same reason as the handle: no OnClickListener, so performClick() never calls itself. */
     override fun performClick(): Boolean {
         super.performClick()
+        onDismiss()
         return true
     }
 }

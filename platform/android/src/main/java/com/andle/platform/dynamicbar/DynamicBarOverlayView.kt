@@ -141,12 +141,25 @@ internal class DynamicBarOverlayView(
         setMeasuredDimension(width, desired.coerceAtLeast(1))
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Touch hit-testing uses this rect, so it must be valid before the first draw.
+        updateBarRect(w)
+    }
+
+    private fun updateBarRect(widthPx: Int) {
+        if (widthPx <= 0 || barWidthPx <= 0) return
+        val left = barLeftFor(widthPx)
+        barRect.set(left, 0f, left + barWidthPx, barHeightPx.toFloat())
+    }
+
     // ------------------------------------------------------------------ updates
 
     fun setGeometry(cutoutWidth: Int, cutoutHeight: Int) {
         cutoutWidthPx = cutoutWidth.coerceAtLeast(0)
         barWidthPx = (cutoutWidthPx + sideWidth * 2).toInt().coerceAtLeast((84f * density).toInt())
         barHeightPx = maxOf(cutoutHeight, (26f * density).toInt()) + (8f * density).toInt()
+        updateBarRect(width)
         requestLayout()
         invalidate()
     }
@@ -195,6 +208,7 @@ internal class DynamicBarOverlayView(
             start()
         }
         if (notify) listener.onExpandedChanged(value)
+        requestLayout()
         invalidate()
     }
 
@@ -290,8 +304,8 @@ internal class DynamicBarOverlayView(
         val activity = current()
         if (activity == null) return
 
+        updateBarRect(width)
         val left = barLeftFor(width)
-        barRect.set(left, 0f, left + barWidthPx, barHeightPx.toFloat())
         val radius = barHeightPx / 2f
         canvas.drawRoundRect(barRect, radius, radius, fillPaint)
 

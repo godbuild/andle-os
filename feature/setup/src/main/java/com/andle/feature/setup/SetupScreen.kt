@@ -441,7 +441,7 @@ private fun NavigationStep(state: SetupUiState, viewModel: SetupViewModel) {
     )
     GesturesCard(modifier = Modifier.fillMaxWidth())
     AndleInfoNote(
-        text = "Andle has no Back, Home or Recents buttons of its own and no separate Recents screen: Android's system navigation handles all of that, and Android's own notification shade and Quick Settings stay in charge. Swipe up on Home for the App Library page that follows the app pages, swipe up with two fingers to open Conceal, and long-press an empty area to edit your Home screen.",
+        text = "Andle has no Back, Home or Recents buttons of its own and no separate Recents screen: Android's system navigation handles all of that, and Android's own notification shade and Quick Settings stay in charge. Swipe up on Home for the Categories page that follows the app pages, swipe up with two fingers to open Conceal, and long-press an empty area to edit your Home screen.",
     )
 }
 

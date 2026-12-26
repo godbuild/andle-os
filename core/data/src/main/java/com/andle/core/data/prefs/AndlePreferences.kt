@@ -18,6 +18,19 @@ import java.io.IOException
 
 val Context.andleDataStore: DataStore<Preferences> by preferencesDataStore(name = "andle_preferences")
 
+/** Encodes hidden app keys (one per line; app keys never contain a newline). */
+fun encodeAppKeyList(keys: Collection<String>): String =
+    keys.filter { it.isNotBlank() }.distinct().joinToString("\n")
+
+fun decodeAppKeyList(raw: String): Set<String> =
+    raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+/** Encodes Smart Stack app widget ids (comma-separated). */
+fun encodeWidgetIdList(ids: Collection<Int>): String = ids.distinct().joinToString(",")
+
+fun decodeWidgetIdList(raw: String): List<Int> =
+    raw.split(',').mapNotNull { it.trim().toIntOrNull() }.distinct()
+
 data class AndlePreferences(
     val themeMode: String = "SYSTEM",
     val accentId: String = "andle",
@@ -49,6 +62,12 @@ data class AndlePreferences(
     val smartStackShowBattery: Boolean = true,
     val smartStackStyle: String = "GLASS",
     val smartStackOrder: String = "clock,weather,calendar,battery",
+    /** App widget ids hosted inside the Smart Stack (comma-separated). */
+    val smartStackWidgets: String = "",
+    /** App keys the user chose to hide from Home, Categories, search and suggestions. */
+    val hiddenApps: String = "",
+    /** One-time flag: the v1.2.2 main-page icon grid has been restored on an upgrade. */
+    val mainPageRestored: Boolean = false,
     val notificationGrouping: Boolean = true,
     val notificationHistory: Boolean = true,
     val quickSettingsOrder: String = "wifi,bluetooth,airplane,rotation,brightness,battery,sound,mobile,settings",
@@ -109,6 +128,9 @@ private object PrefKeys {
     val SMART_STACK_BATTERY = booleanPreferencesKey("smart_stack_show_battery")
     val SMART_STACK_STYLE = stringPreferencesKey("smart_stack_style")
     val SMART_STACK_ORDER = stringPreferencesKey("smart_stack_order")
+    val SMART_STACK_WIDGETS = stringPreferencesKey("smart_stack_widgets")
+    val HIDDEN_APPS = stringPreferencesKey("hidden_apps")
+    val MAIN_PAGE_RESTORED = booleanPreferencesKey("main_page_restored")
     val NOTIFICATION_GROUPING = booleanPreferencesKey("notification_grouping")
     val NOTIFICATION_HISTORY = booleanPreferencesKey("notification_history")
     val QUICK_SETTINGS_ORDER = stringPreferencesKey("quick_settings_order")
@@ -169,6 +191,9 @@ private fun Preferences.toModel() = AndlePreferences(
     smartStackShowBattery = this[PrefKeys.SMART_STACK_BATTERY] ?: true,
     smartStackStyle = this[PrefKeys.SMART_STACK_STYLE] ?: "GLASS",
     smartStackOrder = this[PrefKeys.SMART_STACK_ORDER] ?: "clock,weather,calendar,battery",
+    smartStackWidgets = this[PrefKeys.SMART_STACK_WIDGETS] ?: "",
+    hiddenApps = this[PrefKeys.HIDDEN_APPS] ?: "",
+    mainPageRestored = this[PrefKeys.MAIN_PAGE_RESTORED] ?: false,
     notificationGrouping = this[PrefKeys.NOTIFICATION_GROUPING] ?: true,
     notificationHistory = this[PrefKeys.NOTIFICATION_HISTORY] ?: true,
     quickSettingsOrder = this[PrefKeys.QUICK_SETTINGS_ORDER]
@@ -358,6 +383,9 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
     suspend fun setSmartStackShowBattery(value: Boolean) = edit { it[PrefKeys.SMART_STACK_BATTERY] = value }
     suspend fun setSmartStackStyle(value: String) = edit { it[PrefKeys.SMART_STACK_STYLE] = value }
     suspend fun setSmartStackOrder(value: String) = edit { it[PrefKeys.SMART_STACK_ORDER] = value }
+    suspend fun setSmartStackWidgets(value: String) = edit { it[PrefKeys.SMART_STACK_WIDGETS] = value }
+    suspend fun setHiddenApps(value: String) = edit { it[PrefKeys.HIDDEN_APPS] = value }
+    suspend fun setMainPageRestored(value: Boolean) = edit { it[PrefKeys.MAIN_PAGE_RESTORED] = value }
     suspend fun setNotificationGrouping(value: Boolean) = edit { it[PrefKeys.NOTIFICATION_GROUPING] = value }
     suspend fun setNotificationHistory(value: Boolean) = edit { it[PrefKeys.NOTIFICATION_HISTORY] = value }
     suspend fun setQuickSettingsOrder(value: String) = edit { it[PrefKeys.QUICK_SETTINGS_ORDER] = value }

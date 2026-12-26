@@ -51,11 +51,15 @@ class SideDockViewModel @Inject constructor(
         overlayAllowed,
         message,
     ) { currentPrefs, allApps, running, overlay, currentMessage ->
-        val byKey = allApps.associateBy { it.appKey }
-        val shortcuts = decodeShortcutList(currentPrefs.sideDockShortcuts).mapNotNull { byKey[it] }
+        val hidden = com.andle.core.data.prefs.decodeAppKeyList(currentPrefs.hiddenApps)
+        val visibleApps = allApps.filterNot { it.appKey in hidden }
+        val byKey = visibleApps.associateBy { it.appKey }
+        val shortcuts = decodeShortcutList(currentPrefs.sideDockShortcuts)
+            .filterNot { it in hidden }
+            .mapNotNull { byKey[it] }
         SideDockUiState(
             prefs = currentPrefs,
-            apps = allApps,
+            apps = visibleApps,
             shortcuts = shortcuts,
             running = running,
             overlayAllowed = overlay,

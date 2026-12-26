@@ -87,13 +87,19 @@ data class HomeUiState(
     val openFolderId: Long? = null,
     val widgetPickerPageId: Long? = null,
     val message: String? = null,
+    /** App keys hidden by the user: excluded from Home, Categories, search and suggestions. */
+    val hiddenApps: Set<String> = emptySet(),
 ) {
-    /** The App Library page always follows the last Home page. */
-    val libraryPageIndex: Int get() = layout.pages.size
+    /** Installed apps the user has not hidden. */
+    val visibleApps: List<InstalledApp>
+        get() = apps.filterNot { it.appKey in hiddenApps }
+
+    /** The Categories page always follows the last Home page. */
+    val categoriesPageIndex: Int get() = layout.pages.size
 
     val pageCount: Int get() = layout.pages.size + 1
 
-    val isOnLibraryPage: Boolean get() = currentPage >= libraryPageIndex
+    val isOnCategoriesPage: Boolean get() = currentPage >= categoriesPageIndex
 
     val currentPageItems: HomePageItems?
         get() = layout.pages.getOrNull(currentPage)
@@ -163,12 +169,14 @@ class HomeViewModel @Inject constructor(
         },
     ) { apps, layout, prefs, statusAndWeather, extras ->
         val (status, weather, wallpaper) = statusAndWeather
-        val appsByKey = apps.associateBy { it.appKey }
+        val hidden = com.andle.core.data.prefs.decodeAppKeyList(prefs.hiddenApps)
+        val visibleApps = apps.filterNot { it.appKey in hidden }
+        val appsByKey = visibleApps.associateBy { it.appKey }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val homePackages = homePackages(layout)
+        val homePackages = homePackages(layout) + hidden.map { it.substringBefore('/') }
         val suggestions = if (prefs.suggestionsEnabled && extras.hasUsageAccess) {
             SuggestionEngine.suggest(
-                apps = apps,
+                apps = visibleApps,
                 stats = extras.usage,
                 hourOfDay = hour,
                 excludePackages = homePackages + appRepository.packageName,
@@ -190,13 +198,14 @@ class HomeViewModel @Inject constructor(
             wallpaper = wallpaper,
             permissionState = extras.permissions,
             hasUsageAccess = extras.hasUsageAccess,
+            hiddenApps = hidden,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
     val uiState: StateFlow<HomeUiState> = combine(baseFlow, local) { base, localState ->
         val page = localState.currentPage.coerceIn(0, (base.pageCount - 1).coerceAtLeast(0))
         base.copy(
-            editMode = localState.editMode && page < base.libraryPageIndex,
+            editMode = localState.editMode && page < base.categoriesPageIndex,
             currentPage = page,
             openFolderId = localState.openFolderId,
             widgetPickerPageId = localState.widgetPickerPageId,
@@ -209,6 +218,12 @@ class HomeViewModel @Inject constructor(
             appsFlow.collect { apps ->
                 if (apps.isNotEmpty()) {
                     homeRepository.ensureInitialLayout(apps)
+                    val prefs = prefsFlow.value
+                    if (!prefs.mainPageRestored) {
+                        // 1.3.0 left Page 1 without icons; bring the v1.2.2 main home back once.
+                        runCatching { homeRepository.restoreMainPageApps(prefs.gridColumns) }
+                        preferencesRepository.setMainPageRestored(true)
+                    }
                     categoryRepository.cacheAutoCategories(apps.map { it.packageName to it.category })
                 }
             }
@@ -523,6 +538,30 @@ class HomeViewModel @Inject constructor(
 
     fun uninstallApp(app: InstalledApp) {
         appRepository.openSystemSettings(appRepository.uninstallIntent(app.packageName))
+    }
+
+    /**
+     * Hides an app from Home, the app pages, Categories, search and suggestions without
+     * uninstalling it. Restore it from Settings → Categories → Hidden apps.
+     */
+    fun hideApp(app: InstalledApp) {
+        postMessage("${app.label} hidden. Restore it in Settings → Categories.")
+        viewModelScope.launch {
+            val current = com.andle.core.data.prefs.decodeAppKeyList(prefsFlow.value.hiddenApps)
+            preferencesRepository.setHiddenApps(
+                com.andle.core.data.prefs.encodeAppKeyList(current + app.appKey),
+            )
+        }
+    }
+
+    fun unhideApp(app: InstalledApp) {
+        postMessage("${app.label} is visible again")
+        viewModelScope.launch {
+            val current = com.andle.core.data.prefs.decodeAppKeyList(prefsFlow.value.hiddenApps)
+            preferencesRepository.setHiddenApps(
+                com.andle.core.data.prefs.encodeAppKeyList(current - app.appKey),
+            )
+        }
     }
 
     private companion object {

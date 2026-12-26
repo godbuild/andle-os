@@ -53,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     private val usageStatsRepository: UsageStatsRepository,
     private val weatherRepository: WeatherRepository,
     private val wallpaperPaletteExtractor: WallpaperPaletteExtractor,
+    private val widgetHostManager: com.andle.platform.widgets.WidgetHostManager,
 ) : ViewModel() {
 
     private val permissions = MutableStateFlow(PermissionState())
@@ -301,13 +302,46 @@ class SettingsViewModel @Inject constructor(
         launchPref { preferencesRepository.setQuickSettingsOrder(current.joinToString(",")) }
     }
 
-    // App library & suggestions
+    // Categories, hidden apps & suggestions
     fun setSuggestionsEnabled(value: Boolean) = launchPref { preferencesRepository.setSuggestionsEnabled(value) }
     fun setRecentAppsEnabled(value: Boolean) = launchPref { preferencesRepository.setRecentAppsEnabled(value) }
     fun setShowSuggestionsInLibrary(value: Boolean) = launchPref { preferencesRepository.setShowSuggestionsInLibrary(value) }
     fun setShowRecentsRowInLibrary(value: Boolean) = launchPref { preferencesRepository.setShowRecentsRowInLibrary(value) }
     fun setRecentsMaxCount(value: Int) = launchPref { preferencesRepository.setRecentsMaxCount(value) }
     fun setSearchMatchesPackages(value: Boolean) = launchPref { preferencesRepository.setSearchMatchesPackages(value) }
+
+    /** Makes a hidden app visible on Home, the app pages and Categories again. */
+    fun unhideApp(appKey: String) {
+        viewModelScope.launch {
+            val current = com.andle.core.data.prefs.decodeAppKeyList(prefsFlow.value.hiddenApps)
+            preferencesRepository.setHiddenApps(com.andle.core.data.prefs.encodeAppKeyList(current - appKey))
+            _message.value = "App is visible again on Home and in Categories"
+        }
+    }
+
+    fun unhideAllApps() {
+        viewModelScope.launch {
+            preferencesRepository.setHiddenApps("")
+            _message.value = "All hidden apps are visible again"
+        }
+    }
+
+    /** Removes an Android widget the user added to the Smart Stack and releases its host id. */
+    fun removeSmartStackWidget(appWidgetId: Int) {
+        viewModelScope.launch {
+            val prefs = prefsFlow.value
+            val ids = com.andle.core.data.prefs.decodeWidgetIdList(prefs.smartStackWidgets)
+                .filterNot { it == appWidgetId }
+            preferencesRepository.setSmartStackWidgets(com.andle.core.data.prefs.encodeWidgetIdList(ids))
+            val token = "widget:$appWidgetId"
+            val kept = prefs.smartStackOrder.split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != token }
+            preferencesRepository.setSmartStackOrder(kept.joinToString(","))
+            widgetHostManager.deleteWidget(appWidgetId)
+            _message.value = "Widget removed from the Smart Stack"
+        }
+    }
 
     // Dynamic Port
     fun setDynamicPortEnabled(value: Boolean) = launchPref { preferencesRepository.setDynamicPortEnabled(value) }

@@ -75,7 +75,7 @@ enum class SettingsSection(val title: String, val subtitle: String, val icon: Im
     CONCEAL("Conceal", "Encrypted private vault", AndleIcons.Lock),
     SPLIT_SCREEN("Split Screen", "Device capability and side-by-side apps", AndleIcons.Controls),
     FLOATING_WINDOWS("Floating Windows", "Freeform windows and picture-in-picture support", AndleIcons.Widgets),
-    APP_LIBRARY("App Library", "Suggestions, recents, categories and search", AndleIcons.Library),
+    CATEGORIES("Categories", "Category cards, search and hidden apps", AndleIcons.Library),
     PRIVACY("Privacy & Permissions", "Permission status, explanations, controls", AndleIcons.Shield),
     BACKUP("Backup & Restore", "Export and import your configuration", AndleIcons.Database),
     SETUP("Setup Assistant", "Replay the guided tour without resetting anything", AndleIcons.Refresh),
@@ -119,10 +119,11 @@ private val searchIndex: List<SearchEntry> = listOf(
     SearchEntry("Recovery question, intruder selfie, hidden files", SettingsSection.CONCEAL),
     SearchEntry("Split screen, multi-window", SettingsSection.SPLIT_SCREEN),
     SearchEntry("Floating windows, freeform", SettingsSection.FLOATING_WINDOWS),
-    SearchEntry("Suggestions, recent apps", SettingsSection.APP_LIBRARY),
-    SearchEntry("Search app package names", SettingsSection.APP_LIBRARY),
-    SearchEntry("Usage access", SettingsSection.APP_LIBRARY),
-    SearchEntry("Clear local usage data", SettingsSection.APP_LIBRARY),
+    SearchEntry("Suggestions, recent apps", SettingsSection.CATEGORIES),
+    SearchEntry("Hidden apps, hide app, unhide", SettingsSection.CATEGORIES),
+    SearchEntry("Search app package names", SettingsSection.CATEGORIES),
+    SearchEntry("Usage access", SettingsSection.CATEGORIES),
+    SearchEntry("Clear local usage data", SettingsSection.CATEGORIES),
     SearchEntry("Permissions dashboard", SettingsSection.PRIVACY),
     SearchEntry("Default launcher", SettingsSection.PRIVACY),
     SearchEntry("Overlay permission", SettingsSection.PRIVACY),
@@ -460,7 +461,7 @@ private fun SettingsDetail(
                 SettingsSection.CONCEAL -> ConcealSettingsSection(onOpenConceal)
                 SettingsSection.SPLIT_SCREEN -> SplitScreenSettingsSection()
                 SettingsSection.FLOATING_WINDOWS -> FloatingWindowsSection()
-                SettingsSection.APP_LIBRARY -> AppLibrarySection(state, viewModel)
+                SettingsSection.CATEGORIES -> CategoriesSection(state, viewModel)
                 SettingsSection.PRIVACY -> PrivacySection(state, viewModel)
                 SettingsSection.BACKUP -> BackupSection(state, viewModel)
                 SettingsSection.SETUP -> SetupAssistantSection(onOpenSetup)
