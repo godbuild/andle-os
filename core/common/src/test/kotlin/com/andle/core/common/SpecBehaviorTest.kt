@@ -225,9 +225,9 @@ class HomeGestureInterpreterTest {
     private val root = GestureContext()
 
     @Test
-    fun `swipe up on the home page opens categories`() {
+    fun `swipe up on the home page opens the app drawer`() {
         assertEquals(
-            HomeGesture.OPEN_CATEGORIES,
+            HomeGesture.OPEN_APP_DRAWER,
             HomeGestureInterpreter.onSwipeUp(root, distanceDp = 80f),
         )
     }
@@ -239,13 +239,13 @@ class HomeGestureInterpreterTest {
 
     @Test
     fun `a long swipe up has no recents behaviour because recents was removed`() {
-        assertEquals(HomeGesture.OPEN_CATEGORIES, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 400f))
+        assertEquals(HomeGesture.OPEN_APP_DRAWER, HomeGestureInterpreter.onSwipeUp(root, distanceDp = 400f))
         assertFalse(HomeGesture.entries.any { it.name.contains("RECENTS") })
         assertFalse(BackAction.entries.any { it.name.contains("RECENTS") })
     }
 
     @Test
-    fun `swipe up returns home when a page folder or edit mode is open`() {
+    fun `swipe up returns home when a page folder edit mode or the drawer is open`() {
         assertEquals(
             HomeGesture.GO_HOME,
             HomeGestureInterpreter.onSwipeUp(root.copy(currentPage = 2), 80f),
@@ -258,11 +258,23 @@ class HomeGestureInterpreterTest {
             HomeGesture.GO_HOME,
             HomeGestureInterpreter.onSwipeUp(root.copy(folderOpen = true), 80f),
         )
+        assertEquals(
+            HomeGesture.NONE,
+            HomeGestureInterpreter.onSwipeUp(root.copy(drawerOpen = true), 80f),
+        )
+    }
+
+    @Test
+    fun `an upward swipe must not be dominated by sideways travel`() {
+        assertFalse(HomeGestureInterpreter.isUpwardSwipe(verticalDp = 90f, horizontalDp = 120f))
+        assertTrue(HomeGestureInterpreter.isUpwardSwipe(verticalDp = 90f, horizontalDp = 60f))
+        assertTrue(HomeGestureInterpreter.isUpwardSwipe(verticalDp = 90f, horizontalDp = -60f))
+        assertFalse(HomeGestureInterpreter.isUpwardSwipe(verticalDp = -90f, horizontalDp = 0f))
     }
 
     @Test
     fun `the notification and control centres were removed from home gestures`() {
-        assertEquals(listOf("NONE", "GO_HOME", "OPEN_CATEGORIES"), HomeGesture.entries.map { it.name })
+        assertEquals(listOf("NONE", "GO_HOME", "OPEN_APP_DRAWER"), HomeGesture.entries.map { it.name })
     }
 
     @Test
@@ -275,6 +287,7 @@ class HomeGestureInterpreterTest {
     @Test
     fun `back closes the topmost layer first`() {
         assertEquals(BackAction.NONE, HomeGestureInterpreter.backAction(root))
+        assertEquals(BackAction.CLOSE_DRAWER, HomeGestureInterpreter.backAction(root.copy(drawerOpen = true)))
         assertEquals(BackAction.CLOSE_PANEL, HomeGestureInterpreter.backAction(root.copy(panelOpen = true, folderOpen = true)))
         assertEquals(BackAction.CLOSE_FOLDER, HomeGestureInterpreter.backAction(root.copy(folderOpen = true, editMode = true)))
         assertEquals(BackAction.EXIT_EDIT, HomeGestureInterpreter.backAction(root.copy(editMode = true, currentPage = 2)))

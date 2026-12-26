@@ -67,6 +67,7 @@ private data class HomeLocalState(
     val openFolderId: Long? = null,
     val widgetPickerPageId: Long? = null,
     val message: String? = null,
+    val drawerOpen: Boolean = false,
 )
 
 data class HomeUiState(
@@ -87,6 +88,8 @@ data class HomeUiState(
     val openFolderId: Long? = null,
     val widgetPickerPageId: Long? = null,
     val message: String? = null,
+    /** True while the swipe-up app drawer is showing over Home. */
+    val drawerOpen: Boolean = false,
     /** App keys hidden by the user: excluded from Home, Categories, search and suggestions. */
     val hiddenApps: Set<String> = emptySet(),
 ) {
@@ -210,6 +213,7 @@ class HomeViewModel @Inject constructor(
             openFolderId = localState.openFolderId,
             widgetPickerPageId = localState.widgetPickerPageId,
             message = localState.message,
+            drawerOpen = localState.drawerOpen,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -283,6 +287,17 @@ class HomeViewModel @Inject constructor(
         local.update { it.copy(editMode = enabled) }
     }
 
+    /** Opens the swipe-up app drawer. It only shows over the first Home page, never over a layer. */
+    fun openAppDrawer() {
+        val current = uiState.value
+        if (current.editMode || current.openFolderId != null || current.currentPage != 0) return
+        local.update { it.copy(drawerOpen = true) }
+    }
+
+    fun closeAppDrawer() {
+        local.update { it.copy(drawerOpen = false) }
+    }
+
     fun openFolder(folderId: Long) {
         local.update { it.copy(openFolderId = folderId) }
     }
@@ -326,7 +341,7 @@ class HomeViewModel @Inject constructor(
 
     fun launchApp(appKey: String) {
         if (appRepository.launchApp(appKey)) {
-            local.update { it.copy(openFolderId = null) }
+            local.update { it.copy(openFolderId = null, drawerOpen = false) }
         } else {
             postMessage("That app couldn't be opened. It may have been uninstalled.")
         }

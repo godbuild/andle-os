@@ -98,6 +98,10 @@ class WidgetHostManager @Inject constructor(
         host.createView(context, appWidgetId, providerInfo)
     }.getOrNull()
 
+    /** True when [appWidgetId] is still bound to a provider, so a host view can be created. */
+    fun isAvailable(appWidgetId: Int): Boolean =
+        runCatching { appWidgetManager.getAppWidgetInfo(appWidgetId) != null }.getOrDefault(false)
+
     fun deleteWidget(appWidgetId: Int) {
         runCatching { host.deleteAppWidgetId(appWidgetId) }
     }

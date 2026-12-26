@@ -173,7 +173,11 @@ class WidgetPickerViewModel @Inject constructor(
                 val order = prefs.smartStackOrder.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
                 if (token !in order) order.add(token)
                 preferencesRepository.setSmartStackOrder(order.joinToString(","))
-                _message.value = "Added \"${provider.label}\" to the Smart Stack"
+                _message.value = if (prefs.showSmartStack) {
+                    "Added \"${provider.label}\" to the Smart Stack. Swipe or tap the stack to reach it, or use its arrow."
+                } else {
+                    "Added \"${provider.label}\" to the Smart Stack. Turn on \"Show Smart Stack\" in Settings → Smart Stack to see it."
+                }
             }
         }
         return true

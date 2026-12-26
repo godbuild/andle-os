@@ -285,9 +285,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     // Status bar
-    fun setBatteryPercentage(value: Boolean) = launchPref { preferencesRepository.setBatteryPercentage(value) }
     fun setClockStyle(value: String) = launchPref { preferencesRepository.setClockStyle(value) }
-    fun setShowStatusBar(value: Boolean) = launchPref { preferencesRepository.setShowStatusBar(value) }
 
     // Navigation
     fun setNavigationMode(value: String) = launchPref { preferencesRepository.setNavigationMode(value) }

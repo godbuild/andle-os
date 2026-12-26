@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,8 +119,9 @@ sealed interface SmartCard {
 }
 
 /**
- * Smart Stack: a glass deck of Andle widgets. Swipe vertically or tap to cycle; it can rotate
- * automatically on a configurable interval.
+ * Smart Stack: a glass deck of Andle widgets. Swipe vertically or tap to cycle through the
+ * built-in cards; added app widgets keep their own taps and gestures and are cycled with the
+ * arrow (or automatic rotation). It can rotate automatically on a configurable interval.
  */
 @Composable
 fun SmartStackWidget(
@@ -134,6 +138,7 @@ fun SmartStackWidget(
     val motionScale = LocalMotionScale.current
     var index by remember { mutableIntStateOf(0) }
     val safeIndex = index.coerceIn(0, cards.lastIndex)
+    val hostedCard = cards.getOrNull(safeIndex) is SmartCard.AppWidget
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(config.rotationSeconds, cards.size) {
@@ -145,10 +150,12 @@ fun SmartStackWidget(
         }
     }
 
-    GlassCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(108.dp)
+    // Built-in cards cycle on tap and vertical swipe. A hosted app widget needs its own touches
+    // (buttons, lists, toggles), so its card is cycled with the arrow button instead.
+    val cycleModifier = if (hostedCard) {
+        Modifier
+    } else {
+        Modifier
             .pointerInput(cards.size) {
                 detectVerticalDragGestures(
                     onDragStart = { dragAccum = 0f },
@@ -157,19 +164,30 @@ fun SmartStackWidget(
                         dragAccum += amount
                     },
                     onDragEnd = {
+                        val from = index.coerceIn(0, cards.lastIndex)
                         if (dragAccum < -24f) {
-                            index = (safeIndex + 1) % cards.size
+                            index = (from + 1) % cards.size
                         } else if (dragAccum > 24f) {
-                            index = (safeIndex - 1 + cards.size) % cards.size
+                            index = (from - 1 + cards.size) % cards.size
                         }
                         dragAccum = 0f
                     },
                     onDragCancel = { dragAccum = 0f },
                 )
             }
-            .clickable { index = (safeIndex + 1) % cards.size },
+            .clickable { index = (index.coerceIn(0, cards.lastIndex) + 1) % cards.size }
+    }
+
+    GlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(108.dp)
+            .then(cycleModifier),
         strong = config.solid,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            horizontal = if (hostedCard) 10.dp else 18.dp,
+            vertical = if (hostedCard) 8.dp else 12.dp,
+        ),
     ) {
         AnimatedContent(
             targetState = safeIndex,
@@ -257,7 +275,7 @@ fun SmartStackWidget(
                                 HostedWidget(
                                     appWidgetId = card.appWidgetId,
                                     widgetHostManager = host,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().padding(end = 12.dp),
                                 )
                             }
                         } else {
@@ -269,23 +287,44 @@ fun SmartStackWidget(
                         }
                     }
                 }
+            }
+        }
 
-                if (cards.size > 1) {
-                    Column(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        cards.indices.forEach { i ->
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterHorizontally)
-                                    .size(if (i == safeIndex) 7.dp else 5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (i == safeIndex) colors.onWallpaper else colors.onWallpaper.copy(alpha = 0.38f)),
-                            )
-                        }
-                    }
+        if (cards.size > 1) {
+            Column(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                cards.indices.forEach { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(if (i == safeIndex) 7.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(if (i == safeIndex) colors.onWallpaper else colors.onWallpaper.copy(alpha = 0.38f)),
+                    )
                 }
+            }
+        }
+
+        if (hostedCard && cards.size > 1) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(onClickLabel = "Next card") {
+                        index = (index.coerceIn(0, cards.lastIndex) + 1) % cards.size
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Next Smart Stack card",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

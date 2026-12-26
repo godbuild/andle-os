@@ -656,6 +656,16 @@ internal fun WidgetsSection(state: SettingsUiState, viewModel: SettingsViewModel
     }
 
     AndleCard {
+        AndleChoiceField(
+            title = "Clock style",
+            options = listOf("Stacked", "Inline"),
+            selectedIndex = if (prefs.clockStyle == "INLINE") 1 else 0,
+            onSelect = { viewModel.setClockStyle(if (it == 0) "STACKED" else "INLINE") },
+            subtitle = "Applies to the clock widget on the Home screen and the clock card in the Smart Stack.",
+        )
+    }
+
+    AndleCard {
         AndleSwitchRow(
             title = "Suggestions row",
             subtitle = "Up to four suggested apps under the Smart Stack. Needs usage access and is computed on-device.",
@@ -782,41 +792,6 @@ internal fun SmartStackSection(state: SettingsUiState, viewModel: SettingsViewMo
     }
 }
 
-// ---------------------------------------------------------------- Status bar
-
-@Composable
-internal fun StatusBarSection(state: SettingsUiState, viewModel: SettingsViewModel) {
-    val prefs = state.prefs
-    AndleCard {
-        AndleSwitchRow(
-            title = "Show Andle status bar",
-            subtitle = "Clock on the left; signal, Wi-Fi and battery on the right.",
-            checked = prefs.showStatusBar,
-            onCheckedChange = viewModel::setShowStatusBar,
-            icon = AndleIcons.StatusBar,
-        )
-        AndleDivider()
-        AndleSwitchRow(
-            title = "Battery percentage",
-            subtitle = "Shown inside the battery icon. When off, the battery icon stays visible without a number.",
-            checked = prefs.batteryPercentage,
-            onCheckedChange = viewModel::setBatteryPercentage,
-            icon = AndleIcons.Battery,
-        )
-        AndleDivider()
-        AndleChoiceField(
-            title = "Clock style",
-            options = listOf("Stacked", "Inline"),
-            selectedIndex = if (prefs.clockStyle == "INLINE") 1 else 0,
-            onSelect = { viewModel.setClockStyle(if (it == 0) "STACKED" else "INLINE") },
-            subtitle = "Applied to the clock widget and the status bar clock.",
-        )
-    }
-    AndleInfoNote(
-        text = "Andle draws its own status bar on the Home screen from real device state (battery, Wi-Fi, mobile signal, airplane mode). Those indicators are Andle's own, not the system's. Outside the launcher, Android's system status bar remains in control; a third-party launcher cannot replace it across all apps.",
-    )
-}
-
 // ---------------------------------------------------------------- Navigation
 
 @Composable
@@ -854,7 +829,7 @@ internal fun NavigationSection(state: SettingsUiState, viewModel: SettingsViewMo
         )
     }
     AndleInfoNote(
-        text = "Android owns system navigation and the native notification shade: Back, Home, Recents, edge gestures and the Quick Settings pull-down all come from Android, and Andle neither draws nor replaces them.\n\nOn Andle's own screens:\n• Swipe up on Home to open the Categories page that follows the app pages; swipe up again on any layer to return Home.\n• Swipe up with two fingers on Home to open Conceal.\n• Android's Back closes the top-most Andle layer (folder, edit mode, or returns to the first page).",
+            text = "Android owns system navigation and the native notification shade: Back, Home, Recents, edge gestures and the Quick Settings pull-down all come from Android, and Andle neither draws nor replaces them.\n\nOn Andle's own screens:\n• Swipe up on the first Home page to open the app drawer; swipe up on a later page (or with a folder, edit mode or the drawer open) to return to the first page.\n• Close the app drawer by dragging its handle down, tapping above it, or pressing Back.\n• Swipe up with two fingers on Home to open Conceal.\n• Android's Back closes the top-most Andle layer (app drawer, folder, edit mode, or returns to the first page).",
     )
 }
 

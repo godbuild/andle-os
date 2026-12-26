@@ -1,6 +1,6 @@
 # Andle OS
 
-**Andle OS** is a native Android launcher and customisation environment: the original v1.2.2 main home screen (clock, weather, Smart Stack, suggestions and icons), two application pages that continue the grid, and a Categories page that follows them; real Android widget hosting with a rotating Smart Stack you can add your own widgets to; folders and hidden apps; a Dynamic Bar that frames the front-camera cutout; a floating Side Dock; an encrypted **Conceal** vault; a theme engine; wallpaper with a depth effect; and a 21-section Settings app.
+**Andle OS** is a native Android launcher and customisation environment: the original v1.2.2 main home screen (clock, weather, Smart Stack, suggestions and icons), two application pages that continue the grid, and a Categories page that follows them; the v1.2.2 **app drawer** that rises from the bottom when you swipe up on the first page; real Android widget hosting with a rotating Smart Stack you can add your own widgets to; folders and hidden apps; a Dynamic Bar that frames the front-camera cutout; a floating Side Dock; an encrypted **Conceal** vault; a theme engine; wallpaper with a depth effect; and a 20-section Settings app.
 
 It is a real installable Android application (Kotlin + Jetpack Compose + Material 3), not a mock-up or a web wrapper. It can be selected as the default Home app, hosts real widgets with `AppWidgetHost`, reads real device state, and stores all configuration locally.
 
@@ -8,7 +8,7 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 |---|---|
 | Product name | Andle OS |
 | Application ID / package | `com.andle.launcher` |
-| Version | 1.4.0 (versionCode 7) |
+| Version | 1.4.1 (versionCode 8) |
 | Minimum Android | Android 10 (API 29) |
 | Target / compile SDK | Android 16 (API 36) |
 | Language | Kotlin 2.2 · Jetpack Compose · Material 3 |
@@ -18,7 +18,31 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 
 ---
 
-## 0. What is new in 1.4.0
+## 0. What is new in 1.4.1
+
+### A. The 1.2.2 app drawer is back on swipe up
+- Swiping up on the first Home page raises the **app drawer** again: the v1.2.2 App Library as a panel that slides up from the bottom over Home — every visible app sorted A–Z with the A–Z jump rail, the category cards, "Recently used", "Suggestions", and the search field at the bottom (above the keyboard).
+- Long-press an app in the drawer for its action sheet: category correction (with "Reset to automatic"), **Add to Home**, **Hide app**, App info and Uninstall. Hidden apps never appear in the drawer, its search results or its suggestions.
+- Close the drawer by dragging its grabber down, tapping the dimmed area above it, pressing Back, opening an app, or tapping the close button. Opening an app closes it automatically.
+- Swiping up anywhere else keeps its v1.2.2 meaning: from page 2, 3 or the Categories page it returns to the first page; in edit mode, with a folder open or with the drawer showing it does nothing. The Categories page is still the page after the last app page and Settings → Categories still opens it.
+
+### B. Swipes no longer misbehave
+- The Home swipe detector (`HomeScreen`) now measures a real vertical gesture: it compares where the finger started with where it ended, requires the upward travel to be at least as long as the sideways travel (`HomeGestureInterpreter.isUpwardSwipe`), and ignores any gesture a child already claimed (the pager's horizontal scroll, the Smart Stack's own swipe, a hosted widget, a folder drag).
+- Previously the detector accumulated every tiny vertical wobble of a horizontal page swipe and did not look at sideways travel, so paging between pages could pop the drawer; the pointer handler also restarted whenever the page changed. It now reads the current state through `rememberUpdatedState`, so a gesture in progress is never dropped.
+- The Smart Stack's swipe ignored the current card (its gesture handler was never restarted when the card changed), so after the first card a swipe always landed on card 2; it now cycles from the card that is actually showing.
+
+### C. The in-app status bar is removed
+- The Home screen no longer draws Andle's own status bar (clock, signal, Wi-Fi, battery). Android's system status bar is the only one, so the time and battery are never shown twice. `HomeStatusBar` and its instrumented test are gone and the **Status Bar** section is removed from Settings (20 sections remain); the **Clock style** choice moved into **Settings → Widgets** for the clock widget and the Smart Stack clock card.
+- Home keeps `statusBarsPadding()`, so content still starts below the system status bar and the camera cutout.
+
+### D. Widgets and the Smart Stack
+- Adding a widget to the **Smart Stack** (Home edit mode → Widgets → **Smart Stack** → pick a widget) is confirmed in the sheet, counts the stack's widgets, and tells you when the stack is hidden in Settings. Providers that need a configuration activity are still added only after you confirm there.
+- A hosted app widget inside the Smart Stack now keeps its own touches (taps, buttons, lists): its card no longer steals them to cycle the stack. A small circular arrow on the card cycles to the next card, the dots still show the position, and automatic rotation continues to work. Built-in cards keep tap and vertical-swipe cycling, whose direction now starts from the card on screen.
+- Widgets that are no longer bound (their app was uninstalled, or the host lost them) show a "Widget unavailable" note instead of an empty box, on Home pages and in the Smart Stack.
+
+---
+
+## 0. What was new in 1.4.0
 
 ### 0.1 The main home screen is the v1.2.2 home screen again
 - 1.3.0 had cleared Page 1 of icons, leaving a large empty gap below the suggestions row. Page 1 now carries the first three rows of app icons beneath the clock, weather, Smart Stack and suggestions — exactly like v1.2.2 — while Page 2 and Page 3 continue the grid.
@@ -135,8 +159,8 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 - About displays **"Andle OS is made in Nigeria by Dbuili Technologies Inc."**
 - Updates shows exactly: *"Users can check for new Andle OS releases by visiting GitHub and opening the Releases section."* with a working link to **https://github.com/godbuild/andle-os/releases** and an optional "Check now" that reads the latest release from the GitHub API. Andle does not claim automatic updates.
 
-### 1.16 Settings (21 sections, searchable)
-Home screen · Application icons · Widgets · Smart Stack · Bottom Dock · Side Dock · Dynamic Bar · Wallpaper · Themes · Status Bar · Gesture and Navigation · Conceal · Split Screen · Floating Windows · Categories · Privacy & Permissions · Backup & Restore · Setup Assistant · Feedback · Updates · About Andle OS. Every control is wired to the repository — there are no decorative switches — and preferences persist in DataStore.
+### 1.16 Settings (20 sections, searchable)
+Home screen · Application icons · Widgets · Smart Stack · Bottom Dock · Side Dock · Dynamic Bar · Wallpaper · Themes · Gesture and Navigation · Conceal · Split Screen · Floating Windows · Categories · Privacy & Permissions · Backup & Restore · Setup Assistant · Feedback · Updates · About Andle OS. Every control is wired to the repository — there are no decorative switches — and preferences persist in DataStore. (The Status Bar section was removed in 1.4.1 with Andle's own status bar; Clock style moved to Widgets.)
 
 ### 1.17 Overlay and gesture management
 - `OverlayServiceCoordinator` owns Side Dock and Dynamic Bar lifecycles independently under one Home-role/foreground policy; permissions are requested only when needed (overlay, notifications, usage, phone state, camera, location).
@@ -190,7 +214,7 @@ The release build type is signed with the local debug keystore so evaluation APK
 ## 4. Known Android limitations (documented, not faked)
 
 - **Hotspot**: apps cannot toggle the hotspot or always read the connected-client count; the bar shows the count only when the build exposes `TetheringManager.requestConnectedClients`, and its shortcut opens Android's hotspot settings.
-- **Status bar / Quick Settings**: a third-party launcher cannot replace Android's status bar or Quick Settings across apps; Andle's own status bar only exists on its own screens.
+- **Status bar / Quick Settings**: a third-party launcher cannot replace Android's status bar or Quick Settings across apps. Since 1.4.1 Andle draws no status bar of its own; Android's status bar is the only one.
 - **Freeform windows** are a system/OEM feature; `setLaunchWindowingMode` is not public API, so Andle asks with `setLaunchBounds` and reports "This is not supported by your device." when unavailable.
 - **Conceal and apps**: a launcher cannot hide other apps' private data or system files; Conceal encrypts files the user imports. Wi-Fi/Bluetooth/airplane tiles of the removed Control Centre are now left to Android's Quick Settings.
 - **Intruder Selfie** only captures while the unlock screen is open (Android 11+ foreground camera rules); if the camera is busy or permission is missing no photo is taken.
@@ -216,13 +240,13 @@ feature/categories/      Categories (category cards, open-category app list, sea
 feature/widgets/         Andle widgets and Smart Stack, hosted widget wrapper
 feature/sidedock/        Side Dock settings (14 apps, live preview)
 feature/conceal/         Conceal UI (activation, PIN/pattern, recovery, vault, settings)
-feature/settings/        Settings overview, 21 sections, live previews, new sections
+feature/settings/        Settings overview, 20 sections, live previews, new sections
 feature/setup/           Setup Assistant
 ```
 
 ## 6. Tests
 
-JVM unit tests cover the pure logic and view models: classification, grid/device matrix, gestures, layout ops, notifications, setup steps, Side Dock rules (including the 14-app capacity and plus-button slots), suggestions, backup JSON, Home + Categories view models, motion, the Dynamic Bar planner (ordering, cycling, counts, charging states), Smart Stack rotation order and Conceal cryptography. Instrumented Compose tests (status bar, controls, switch rows) need a connected device or emulator.
+JVM unit tests cover the pure logic and view models: classification, grid/device matrix, gestures (including the upward-swipe direction rule and the drawer's Back behaviour), layout ops, notifications, setup steps, Side Dock rules (including the 14-app capacity and plus-button slots), suggestions, backup JSON, Home + Categories view models, app drawer rows, motion, the Dynamic Bar planner (ordering, cycling, counts, charging states), Smart Stack rotation order and Conceal cryptography. Instrumented Compose tests (controls, switch rows) need a connected device or emulator.
 
 ## 7. License
 

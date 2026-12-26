@@ -70,7 +70,6 @@ enum class SettingsSection(val title: String, val subtitle: String, val icon: Im
     DYNAMIC_BAR("Dynamic Bar", "Camera-cutout activities: hotspot, notifications, music, charging", AndleIcons.Island),
     WALLPAPER("Wallpaper", "Built-in and custom wallpapers, depth effect", AndleIcons.Sun),
     APPEARANCE("Themes", "Palette, mode, fonts, transparency, saved themes", AndleIcons.Palette),
-    STATUS_BAR("Status Bar", "Clock style, battery percentage, visibility", AndleIcons.StatusBar),
     NAVIGATION("Gesture and Navigation", "Conceal gesture, on-Home gestures, system navigation", AndleIcons.Navigation),
     CONCEAL("Conceal", "Encrypted private vault", AndleIcons.Lock),
     SPLIT_SCREEN("Split Screen", "Device capability and side-by-side apps", AndleIcons.Controls),
@@ -110,10 +109,8 @@ private val searchIndex: List<SearchEntry> = listOf(
     SearchEntry("Side dock position, opacity, handle, 14 apps", SettingsSection.SIDE_DOCK),
     SearchEntry("Dynamic Bar, camera cutout, hotspot, notifications, music, charging", SettingsSection.DYNAMIC_BAR),
     SearchEntry("Wallpaper, custom photo, depth effect", SettingsSection.WALLPAPER),
-    SearchEntry("Battery percentage, low battery, power saving", SettingsSection.STATUS_BAR),
-    SearchEntry("Clock style", SettingsSection.STATUS_BAR),
-    SearchEntry("Show status bar", SettingsSection.STATUS_BAR),
-    SearchEntry("Gestures, swipe up, two-finger swipe, Conceal gesture", SettingsSection.NAVIGATION),
+    SearchEntry("Clock style, clock widget", SettingsSection.WIDGETS),
+    SearchEntry("Gestures, swipe up, app drawer, two-finger swipe, Conceal gesture", SettingsSection.NAVIGATION),
     SearchEntry("System navigation, back gesture", SettingsSection.NAVIGATION),
     SearchEntry("Conceal, vault, encrypted, PIN, pattern, intruder selfie", SettingsSection.CONCEAL),
     SearchEntry("Recovery question, intruder selfie, hidden files", SettingsSection.CONCEAL),
@@ -456,7 +453,6 @@ private fun SettingsDetail(
                 SettingsSection.DYNAMIC_BAR -> DynamicBarSettingsSection()
                 SettingsSection.WALLPAPER -> WallpaperSection()
                 SettingsSection.APPEARANCE -> AppearanceSection(state, viewModel)
-                SettingsSection.STATUS_BAR -> StatusBarSection(state, viewModel)
                 SettingsSection.NAVIGATION -> NavigationSection(state, viewModel, onOpenConceal)
                 SettingsSection.CONCEAL -> ConcealSettingsSection(onOpenConceal)
                 SettingsSection.SPLIT_SCREEN -> SplitScreenSettingsSection()

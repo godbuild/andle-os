@@ -10,11 +10,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -159,7 +164,9 @@ fun HomeScreen(
         panelOpen = false,
         folderOpen = state.openFolderId != null,
         editMode = state.editMode,
+        drawerOpen = state.drawerOpen,
     )
+    val latestGestureContext by rememberUpdatedState(gestureContext)
     val goHome: () -> Unit = {
         viewModel.closeFolder()
         viewModel.setEditMode(false)
@@ -169,6 +176,7 @@ fun HomeScreen(
     }
     val handleBack: () -> Unit = {
         when (HomeGestureInterpreter.backAction(gestureContext)) {
+            BackAction.CLOSE_DRAWER -> viewModel.closeAppDrawer()
             BackAction.CLOSE_PANEL -> Unit
             BackAction.CLOSE_FOLDER -> viewModel.closeFolder()
             BackAction.EXIT_EDIT -> {
@@ -185,13 +193,8 @@ fun HomeScreen(
     val handleGesture: (HomeGesture) -> Unit = { gesture ->
         when (gesture) {
             HomeGesture.GO_HOME -> goHome()
-            // The Categories page is the page after the app pages: swiping up scrolls to it.
-            HomeGesture.OPEN_CATEGORIES -> scope.launch {
-                pagerState.animateScrollToPage(
-                    state.categoriesPageIndex,
-                    animationSpec = tween(AndleMotion.millis(260, motionScale)),
-                )
-            }
+            // Swiping up on the first page raises the app drawer, as in 1.2.2.
+            HomeGesture.OPEN_APP_DRAWER -> viewModel.openAppDrawer()
             HomeGesture.NONE -> Unit
         }
     }
@@ -201,8 +204,6 @@ fun HomeScreen(
     // Home always consumes Android's Back: it closes Andle's top layer, and otherwise does nothing
     // so the launcher never exits to another app. System navigation itself belongs to Android.
     BackHandler(enabled = true) { handleBack() }
-
-    val swipeUpThresholdPx = with(density) { HomeGestureInterpreter.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
 
     val smartConfig = remember(
         state.prefs.smartStackRotation,
@@ -288,14 +289,6 @@ fun HomeScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            if (state.prefs.showStatusBar) {
-                HomeStatusBar(
-                    status = state.status,
-                    prefs = state.prefs,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val showSuggestions = state.prefs.showSuggestionsRow && state.suggestions.isNotEmpty()
                 val showSmartStack = state.prefs.showSmartStack && smartConfig.cardCount > 0
@@ -361,34 +354,49 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp)
-                        .pointerInput(gestureContext, state.categoriesPageIndex) {
-                            if (gestureContext.folderOpen || gestureContext.editMode) return@pointerInput
-                            val ctx = gestureContext
+                        .pointerInput(state.editMode, state.openFolderId != null, state.drawerOpen) {
+                            if (state.editMode || state.openFolderId != null || state.drawerOpen) return@pointerInput
                             awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                var maxPointers = 1
-                                var totalDy = 0f
-                                var lastY: Float? = null
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startX = down.position.x
+                                val startY = down.position.y
+                                var x = startX
+                                var y = startY
+                                var pointers = 1
+                                var takenByChild = false
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val pressed = event.changes.filter { it.pressed }
                                     if (pressed.isEmpty()) break
-                                    maxPointers = maxOf(maxPointers, pressed.size)
-                                    val y = pressed.map { it.position.y }.average().toFloat()
-                                    lastY?.let { totalDy += y - it }
-                                    lastY = y
+                                    // The pager, the Smart Stack, a hosted widget or a folder drag
+                                    // consumed this gesture: it is theirs, not a Home swipe.
+                                    if (event.changes.any { it.isConsumed }) {
+                                        takenByChild = true
+                                        break
+                                    }
+                                    pointers = maxOf(pointers, pressed.size)
+                                    val primary = pressed.firstOrNull { it.id == down.id } ?: pressed.first()
+                                    x = primary.position.x
+                                    y = primary.position.y
                                 }
-                                val distanceDp = -totalDy / density.density
-                                if (maxPointers >= 2 && HomeGestureInterpreter.isConcealSwipe(maxPointers, distanceDp)) {
+                                if (takenByChild) return@awaitEachGesture
+                                val pxPerDp = 1f / density.density
+                                val upwardDp = (startY - y) * pxPerDp
+                                val sidewaysDp = kotlin.math.abs(x - startX) * pxPerDp
+                                if (!HomeGestureInterpreter.isUpwardSwipe(upwardDp, sidewaysDp)) {
+                                    return@awaitEachGesture
+                                }
+                                if (pointers >= 2) {
                                     // Two-finger upward swipe opens Conceal.
-                                    currentOnConceal()
-                                } else if (maxPointers == 1 && distanceDp > 0f) {
-                                    currentOnGesture(HomeGestureInterpreter.onSwipeUp(ctx, distanceDp))
+                                    if (HomeGestureInterpreter.isConcealSwipe(pointers, upwardDp)) {
+                                        currentOnConceal()
+                                    }
+                                } else {
+                                    currentOnGesture(HomeGestureInterpreter.onSwipeUp(latestGestureContext, upwardDp))
                                 }
-                                lastY = null
                             }
-                        },
+                        }
+                        .padding(horizontal = 12.dp),
                 ) {
                     Box(
                         modifier = Modifier
@@ -483,6 +491,33 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = state.drawerOpen,
+            enter = fadeIn(tween(AndleMotion.millis(180, motionScale))),
+            exit = fadeOut(tween(AndleMotion.millis(160, motionScale))),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = "Close app drawer",
+                        onClick = viewModel::closeAppDrawer,
+                    ),
+            )
+        }
+        AnimatedVisibility(
+            visible = state.drawerOpen,
+            enter = slideInVertically(tween(AndleMotion.millis(280, motionScale))) { it },
+            exit = slideOutVertically(tween(AndleMotion.millis(220, motionScale))) { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            AppDrawer(onDismiss = viewModel::closeAppDrawer)
         }
 
         AnimatedVisibility(
