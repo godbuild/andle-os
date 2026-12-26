@@ -16,8 +16,8 @@ android {
         applicationId = "com.andle.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -29,6 +29,11 @@ android {
             // R8 keeps the download small (~29 MB unminified -> ~10 MB) so sideloading is reliable.
             isMinifyEnabled = true
             isShrinkResources = true
+            // The bundled ML Kit segmentation engine ships ~18 MB of native code per ABI.
+            // Release APKs ship the two phone ABIs; x86 emulator builds live in the debug APK.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             // Evaluation builds are signed with the debug keystore so the release APK installs directly.
             // Replace this with a dedicated release keystore before distributing Andle OS publicly.
             signingConfig = signingConfigs.getByName("debug")
@@ -71,9 +76,10 @@ dependencies {
     implementation(project(":feature:applibrary"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:widgets"))
-    implementation(project(":feature:notifications"))
     implementation(project(":feature:sidedock"))
+    implementation(project(":feature:conceal"))
     implementation(project(":feature:setup"))
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -9,12 +9,16 @@ import com.andle.core.common.backup.BackupJson
 import com.andle.core.common.backup.BackupPage
 import com.andle.core.common.backup.BackupPreferences
 import com.andle.core.common.backup.BackupTheme
-import com.andle.core.common.dynamicport.CountdownState
+import com.andle.core.common.conceal.VaultCrypto
+import com.andle.core.common.conceal.VaultSecretRules
+import com.andle.core.common.dynamicbar.BarActivity
+import com.andle.core.common.dynamicbar.BarActivityKind
+import com.andle.core.common.dynamicbar.ChargingIndicator
+import com.andle.core.common.dynamicbar.DynamicBarPlanner
 import com.andle.core.common.dynamicport.DynamicPortPlanner
+import com.andle.core.common.model.WidgetRotation
 import com.andle.core.common.dynamicport.PortEvent
 import com.andle.core.common.dynamicport.PortEventType
-import com.andle.core.common.dynamicport.PortSize
-import com.andle.core.common.dynamicport.StopwatchState
 import com.andle.core.common.gestures.BackAction
 import com.andle.core.common.gestures.GestureContext
 import com.andle.core.common.gestures.HomeGesture
@@ -257,45 +261,15 @@ class HomeGestureInterpreterTest {
     }
 
     @Test
-    fun `swipe up closes the panel`() {
-        assertEquals(
-            HomeGesture.GO_HOME,
-            HomeGestureInterpreter.onSwipeUp(root.copy(panelOpen = true), 80f),
-        )
+    fun `the notification and control centres were removed from home gestures`() {
+        assertEquals(listOf("NONE", "GO_HOME", "OPEN_APP_LIBRARY"), HomeGesture.entries.map { it.name })
     }
 
     @Test
-    fun `pull down from the top zone opens the notification or control centre by half`() {
-        assertEquals(
-            HomeGesture.OPEN_NOTIFICATION_CENTRE,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 70f, fromRightHalf = false),
-        )
-        assertEquals(
-            HomeGesture.OPEN_CONTROL_CENTRE,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 70f, fromRightHalf = true),
-        )
-        assertEquals(
-            HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 300f, distanceDp = 70f, fromRightHalf = true),
-        )
-        assertEquals(
-            HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root, startYDp = 60f, distanceDp = 10f, fromRightHalf = false),
-        )
-        assertEquals(
-            HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root.copy(folderOpen = true), startYDp = 60f, distanceDp = 70f, fromRightHalf = false),
-        )
-        assertEquals(
-            HomeGesture.NONE,
-            HomeGestureInterpreter.onSwipeDown(root.copy(panelOpen = true), startYDp = 60f, distanceDp = 70f, fromRightHalf = true),
-        )
-    }
-
-    @Test
-    fun `Andle does not define its own edge back gesture because Android owns Back`() {
-        assertFalse(HomeGesture.entries.any { it.name == "BACK" })
-        assertEquals(listOf("NONE", "OPEN_NOTIFICATION_CENTRE", "OPEN_CONTROL_CENTRE", "GO_HOME", "OPEN_APP_LIBRARY"), HomeGesture.entries.map { it.name })
+    fun `two finger swipe up opens Conceal only with two pointers and enough distance`() {
+        assertTrue(HomeGestureInterpreter.isConcealSwipe(pointerCount = 2, distanceDp = 80f))
+        assertFalse(HomeGestureInterpreter.isConcealSwipe(pointerCount = 1, distanceDp = 200f))
+        assertFalse(HomeGestureInterpreter.isConcealSwipe(pointerCount = 2, distanceDp = 20f))
     }
 
     @Test
@@ -411,18 +385,15 @@ class DynamicPortPlannerTest {
         type: PortEventType,
         timestamp: Long = 0L,
         expiresAt: Long = 0L,
-        title: String = id,
-        subtitle: String = "",
-        progress: Float? = null,
-    ) = PortEvent(id = id, type = type, title = title, subtitle = subtitle, timestamp = timestamp, expiresAt = expiresAt, progress = progress)
+    ) = PortEvent(id = id, type = type, title = id, timestamp = timestamp, expiresAt = expiresAt)
 
     @Test
-    fun `the highest priority live event owns the compact pill`() {
+    fun `the highest priority live event owns the bar`() {
         val events = listOf(
             event("charge", PortEventType.CHARGING, timestamp = 900),
             event("maps", PortEventType.NAVIGATION, timestamp = 10),
             event("media", PortEventType.MEDIA, timestamp = 500),
-            event("call", PortEventType.CALL, timestamp = 100),
+            event("call", PortEventType.CALL, timestamp = 1),
         )
         assertEquals("call", DynamicPortPlanner.primary(events)?.id)
         assertEquals(3, DynamicPortPlanner.secondaryCount(events))
@@ -430,61 +401,32 @@ class DynamicPortPlannerTest {
     }
 
     @Test
-    fun `newest event wins inside the same priority`() {
-        val events = listOf(
-            event("old-timer", PortEventType.TIMER, timestamp = 10),
-            event("new-timer", PortEventType.TIMER, timestamp = 50),
-        )
-        assertEquals("new-timer", DynamicPortPlanner.primary(events)?.id)
+    fun `timer stopwatch and unlock event types were removed completely`() {
+        val names = PortEventType.entries.map { it.name }
+        assertFalse("TIMER" in names)
+        assertFalse("STOPWATCH" in names)
+        assertFalse("UNLOCK" in names)
+        assertFalse("SCREEN_RECORDING" in names)
     }
 
     @Test
-    fun `transient events expire while persistent ones stay`() {
-        val now = 10_000L
+    fun `transient notification peeks expire while persistent ones stay`() {
+        val now = 1_000L
         val events = listOf(
-            event("timer", PortEventType.TIMER),
-            event("notification", PortEventType.NOTIFICATION, expiresAt = now - 1),
-            event("unlock", PortEventType.UNLOCK, expiresAt = now + 1_000),
+            event("media", PortEventType.MEDIA),
+            event("peek", PortEventType.NOTIFICATION, timestamp = 900, expiresAt = 1_500),
         )
-        assertEquals(listOf("timer", "unlock"), DynamicPortPlanner.prioritised(DynamicPortPlanner.active(events, now)).map { it.id })
         assertTrue(DynamicPortPlanner.isPeeking(events, now))
-        assertFalse(DynamicPortPlanner.isPeeking(events, now + 2_000))
+        assertEquals(listOf("media", "peek"), DynamicPortPlanner.active(events, now).map { it.id })
+        assertFalse(DynamicPortPlanner.isPeeking(events, now + 600))
+        assertEquals(listOf("media"), DynamicPortPlanner.active(events, now + 600).map { it.id })
     }
 
     @Test
-    fun `port size moves between idle compact and expanded`() {
-        val events = listOf(event("media", PortEventType.MEDIA))
-        assertEquals(PortSize.IDLE, DynamicPortPlanner.size(emptyList(), expanded = true, now = 0))
-        assertEquals(PortSize.COMPACT, DynamicPortPlanner.size(events, expanded = false, now = 0))
-        assertEquals(PortSize.EXPANDED, DynamicPortPlanner.size(events, expanded = true, now = 0))
-        assertEquals(PortSize.IDLE, DynamicPortPlanner.size(emptyList(), expanded = false, now = 0))
-    }
-
-    @Test
-    fun `durations and progress are formatted for the pill`() {
-        assertEquals("00:00", DynamicPortPlanner.formatDuration(0))
-        assertEquals("01:05", DynamicPortPlanner.formatDuration(65_000))
-        assertEquals("1:01:01", DynamicPortPlanner.formatDuration(3_661_000))
-        assertEquals(0.5f, DynamicPortPlanner.timerProgress(remainingMillis = 30_000, totalMillis = 60_000), 0.001f)
-        assertEquals(1f, DynamicPortPlanner.timerProgress(remainingMillis = 0, totalMillis = 60_000), 0.001f)
-        assertEquals(0f, DynamicPortPlanner.timerProgress(remainingMillis = 10, totalMillis = 0), 0.001f)
+    fun `battery progress and percent are formatted for the bar`() {
+        assertEquals(0.42f, DynamicPortPlanner.batteryProgress(42), 0.001f)
         assertEquals("42%", DynamicPortPlanner.percent(42))
         assertEquals("100%", DynamicPortPlanner.percent(140))
-    }
-
-    @Test
-    fun `stopwatch and countdown are driven by the monotonic clock`() {
-        val running = StopwatchState(running = true, accumulatedMillis = 1_000, startedAtElapsed = 5_000)
-        assertEquals(3_000, running.elapsed(nowElapsed = 7_000))
-        assertEquals(3_000, running.elapsed(nowElapsed = 7_000))
-        assertEquals(1_000, running.copy(running = false).elapsed(nowElapsed = 7_000))
-
-        val countdown = CountdownState(totalMillis = 60_000, remainingAtPause = 60_000, running = true, startedAtElapsed = 1_000)
-        assertEquals(50_000, countdown.remaining(nowElapsed = 11_000))
-        assertEquals(0, countdown.remaining(nowElapsed = 200_000))
-        // Paused state reports the saved remaining time, which the repository updates on pause.
-        assertEquals(60_000, countdown.copy(running = false).remaining(nowElapsed = 99_999))
-        assertEquals(0, countdown.copy(finished = true).remaining(nowElapsed = 2_000))
     }
 }
 
@@ -541,10 +483,43 @@ class SideDockRulesTest {
     }
 
     @Test
-    fun `shortcut capacity adapts to screen height and survives bad density`() {
-        assertEquals(6, SideDockRules.maxShortcuts(screenHeightPx = 480, dockWidthDp = 64, density = 1f))
-        assertEquals(8, SideDockRules.maxShortcuts(screenHeightPx = 2400, dockWidthDp = 64, density = 3f))
-        assertEquals(1, SideDockRules.maxShortcuts(screenHeightPx = 480, dockWidthDp = 64, density = 0f))
+    fun `shortcut capacity never drops below the five visible slots and caps at fourteen`() {
+        assertTrue(SideDockRules.maxShortcuts(screenHeightPx = 480, dockWidthDp = 64, density = 1f) in 5..14)
+        assertEquals(11, SideDockRules.maxShortcuts(screenHeightPx = 2400, dockWidthDp = 64, density = 3f))
+        assertEquals(14, SideDockRules.maxShortcuts(screenHeightPx = 100000, dockWidthDp = 64, density = 1f))
+        assertEquals(5, SideDockRules.maxShortcuts(screenHeightPx = 480, dockWidthDp = 64, density = 0f))
+    }
+
+    @Test
+    fun `four apps are visible and the plus button sits in the fifth slot`() {
+        assertEquals(4, SideDockRules.DEFAULT_VISIBLE_APPS)
+        assertEquals(5, SideDockRules.VISIBLE_SLOTS)
+        assertEquals(4, SideDockRules.plusSlot(4))
+        assertEquals(5, SideDockRules.slotCount(4))
+        assertEquals(5, SideDockRules.visibleSlots(SideDockRules.slotCount(4)))
+    }
+
+    @Test
+    fun `thirteen apps show the plus button in the remaining slot and fourteen hide it`() {
+        assertTrue(SideDockRules.showsPlusButton(13))
+        assertEquals(13, SideDockRules.plusSlot(13))
+        assertEquals(14, SideDockRules.slotCount(13))
+        assertEquals(5, SideDockRules.visibleSlots(SideDockRules.slotCount(13)))
+        assertFalse(SideDockRules.showsPlusButton(14))
+        assertEquals(-1, SideDockRules.plusSlot(14))
+        assertEquals(14, SideDockRules.slotCount(14))
+    }
+
+    @Test
+    fun `removing an app restores the plus button and capacity is fourteen`() {
+        val full = (1..14).map { "app$it" }
+        assertNull(SideDockRules.addApp(full, "app15"))
+        assertEquals(14, SideDockRules.addApp((1..13).map { "app$it" }, "app14")?.size)
+        val afterRemoval = SideDockRules.removeApp(full, "app3")
+        assertEquals(13, afterRemoval.size)
+        assertTrue(SideDockRules.showsPlusButton(afterRemoval.size))
+        assertNull(SideDockRules.addApp(afterRemoval, "app4"))
+        assertEquals("app2", SideDockRules.moveApp(listOf("app1", "app2", "app3"), 1, 0).first())
     }
 }
 
@@ -683,5 +658,109 @@ class FullBackupRoundTripTest {
         assertTrue(decoded.isSuccess)
         assertFalse(decoded.getOrThrow().preferences.reduceMotion)
         assertTrue(decoded.getOrThrow().preferences.searchMatchesPackages)
+    }
+}
+
+class DynamicBarPlannerTest {
+
+    private fun activity(
+        id: String,
+        kind: BarActivityKind,
+        count: Int = 0,
+        countLabel: String = "",
+        updatedAt: Long = 0L,
+    ) = BarActivity(id = id, kind = kind, title = id, count = count, countLabel = countLabel, updatedAt = updatedAt)
+
+    @Test
+    fun `activities are ordered hotspot notifications music charging`() {
+        val ordered = DynamicBarPlanner.ordered(
+            listOf(
+                activity("charging", BarActivityKind.CHARGING),
+                activity("music", BarActivityKind.MUSIC),
+                activity("notif", BarActivityKind.NOTIFICATIONS),
+                activity("hotspot", BarActivityKind.HOTSPOT),
+            ),
+        )
+        assertEquals(listOf("hotspot", "notif", "music", "charging"), ordered.map { it.id })
+    }
+
+    @Test
+    fun `several live activities switch automatically and wrap around`() {
+        val list = listOf(
+            activity("hotspot", BarActivityKind.HOTSPOT),
+            activity("music", BarActivityKind.MUSIC),
+            activity("charging", BarActivityKind.CHARGING),
+        )
+        assertTrue(DynamicBarPlanner.hasMultiple(list))
+        assertEquals("music", DynamicBarPlanner.nextId("hotspot", list))
+        assertEquals("charging", DynamicBarPlanner.nextId("music", list))
+        assertEquals("hotspot", DynamicBarPlanner.nextId("charging", list))
+        assertNull(DynamicBarPlanner.nextId(null, emptyList()))
+    }
+
+    @Test
+    fun `the right side shows a count for notifications or hotspot and nothing for music art`() {
+        assertEquals("4", DynamicBarPlanner.rightLabel(activity("n", BarActivityKind.NOTIFICATIONS, count = 4)))
+        assertEquals("", DynamicBarPlanner.rightLabel(activity("m", BarActivityKind.MUSIC)))
+        assertEquals("3", DynamicBarPlanner.rightLabel(activity("h", BarActivityKind.HOTSPOT, count = 3, countLabel = "3")))
+        assertEquals("84%", DynamicBarPlanner.rightLabel(activity("c", BarActivityKind.CHARGING, countLabel = "84%")))
+    }
+
+    @Test
+    fun `charging covers charging fully charged low battery plug and unplug`() {
+        assertEquals(ChargingIndicator.CHARGING, DynamicBarPlanner.chargingIndicator(52, plugged = true, charging = true))
+        assertEquals(ChargingIndicator.FULL, DynamicBarPlanner.chargingIndicator(100, plugged = true, charging = false))
+        assertEquals(ChargingIndicator.PLUGGED, DynamicBarPlanner.chargingIndicator(80, plugged = true, charging = false))
+        assertEquals(ChargingIndicator.LOW, DynamicBarPlanner.chargingIndicator(12, plugged = false, charging = false))
+        assertEquals(ChargingIndicator.NONE, DynamicBarPlanner.chargingIndicator(80, plugged = false, charging = false))
+        assertEquals("Fully charged", DynamicBarPlanner.chargingTitle(ChargingIndicator.FULL))
+    }
+}
+
+class SmartStackRotationTest {
+
+    @Test
+    fun `five minute rotation is offered before fifteen minutes`() {
+        val names = WidgetRotation.selectable.map { it.name }
+        assertTrue(names.indexOf("MINUTES_5") < names.indexOf("MINUTES_15"))
+        assertEquals(300, WidgetRotation.MINUTES_5.intervalSeconds)
+        assertEquals(900, WidgetRotation.MINUTES_15.intervalSeconds)
+    }
+}
+
+class VaultCryptoTest {
+
+    @Test
+    fun `a secret derives a stable key and verifies without storing the secret`() {
+        val salt = VaultCrypto.newSalt()
+        val key = VaultCrypto.deriveKey("1234", salt, iterations = 1_000)
+        val verifier = VaultCrypto.verifier(key)
+        assertTrue(VaultCrypto.matches(VaultCrypto.deriveKey("1234", salt, iterations = 1_000), verifier))
+        assertFalse(VaultCrypto.matches(VaultCrypto.deriveKey("4321", salt, iterations = 1_000), verifier))
+        assertFalse(verifier.contains("1234"))
+    }
+
+    @Test
+    fun `sealed content round trips and rejects the wrong key and tampering`() {
+        val salt = VaultCrypto.newSalt()
+        val key = VaultCrypto.deriveKey("123456", salt, iterations = 1_000)
+        val wrong = VaultCrypto.deriveKey("654321", salt, iterations = 1_000)
+        val plain = "concealed secret".toByteArray()
+        val sealed = VaultCrypto.seal(plain, key)
+        assertFalse(sealed.contentEquals(plain))
+        assertTrue(VaultCrypto.open(sealed, key).contentEquals(plain))
+        assertFalse(runCatching { VaultCrypto.open(sealed, wrong) }.isSuccess)
+        val tampered = sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 0xFF).toByte() }
+        assertFalse(runCatching { VaultCrypto.open(tampered, key) }.isSuccess)
+    }
+
+    @Test
+    fun `pin and pattern rules reject weak entries`() {
+        assertTrue(VaultSecretRules.isValidPin("1234"))
+        assertFalse(VaultSecretRules.isValidPin("12"))
+        assertFalse(VaultSecretRules.isValidPin("12ab"))
+        assertTrue(VaultSecretRules.isValidPattern("1235"))
+        assertFalse(VaultSecretRules.isValidPattern("123"))
+        assertFalse(VaultSecretRules.isValidPattern("1123"))
     }
 }

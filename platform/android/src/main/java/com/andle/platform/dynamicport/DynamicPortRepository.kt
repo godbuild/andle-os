@@ -1,15 +1,13 @@
 package com.andle.platform.dynamicport
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -18,19 +16,14 @@ import android.media.session.PlaybackState
 import android.net.TetheringInterface
 import android.net.TetheringManager
 import android.os.Build
-import android.os.SystemClock
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.andle.core.common.dynamicport.CountdownState
+import com.andle.core.common.dynamicbar.DynamicBarPlanner
 import com.andle.core.common.dynamicport.DynamicPortPlanner
 import com.andle.core.common.dynamicport.PortEvent
 import com.andle.core.common.dynamicport.PortEventType
-import com.andle.core.common.dynamicport.StopwatchState
-import com.andle.platform.R
 import com.andle.platform.apps.AppRepository
 import com.andle.platform.model.AndleNotification
 import com.andle.platform.notifications.AndleNotificationListenerService
@@ -41,36 +34,33 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Collects the real, live activities the Dynamic Port displays. Nothing here is simulated:
+ * Collects the real, live activities the Dynamic Bar displays. Nothing here is simulated:
  *
- * - charging  : BATTERY_CHANGED / POWER_CONNECTED broadcasts and BatteryManager,
- * - calls     : telephony call state when READ_PHONE_STATE is granted, otherwise AudioManager's
- *               audio mode (MODE_RINGTONE / MODE_IN_CALL / MODE_IN_COMMUNICATION) plus dialer
- *               notifications,
- * - media     : MediaSessionManager active sessions (media title, artist, play state) with
- *               transport controls; AudioManager.isMusicActive is the fallback signal,
- * - hotspot   : TetheringManager's onTetheredInterfacesChanged callback (Android 11+),
- * - navigation: Google Maps / Waze turn-by-turn notification (navigation category or ongoing),
- * - recording : the system screen-recorder notification,
- * - reminders : active notifications from installed apps, unlocked device (ACTION_USER_PRESENT),
- * - timer and stopwatch: Andle's own monotonic-clock timer/stopwatch, shown in the port and
- *               controlled from it.
+ * - charging : BATTERY_CHANGED / power broadcasts and BatteryManager (charging, fully charged,
+ *              low battery and plugged states),
+ * - calls    : telephony call state when READ_PHONE_STATE is granted, otherwise AudioManager's
+ *              audio mode plus dialer notifications,
+ * - media    : MediaSessionManager active sessions (title, artist, album art, play state) with
+ *              transport controls; AudioManager.isMusicActive is the fallback signal,
+ * - hotspot  : TetheringManager's interface callback (Android 11+), with connected-device count
+ *              when the Android build exposes it to apps,
+ * - navigation: Google Maps / Waze turn-by-turn notification.
  *
- * Android does not expose face-unlock events to third-party apps, so the unlock activity is the
- * real device-unlock signal (ACTION_USER_PRESENT) that fires after face, fingerprint or PIN unlock.
+ * Notification activity itself (icon + per-app count) is built by DynamicBarRepository directly
+ * from the NotificationListenerService list, so clearing a notification in Android's shade
+ * immediately lowers the count and a dismissed notification is never recreated.
  */
 @Singleton
 class DynamicPortRepository @Inject constructor(
@@ -81,11 +71,16 @@ class DynamicPortRepository @Inject constructor(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val timerState = MutableStateFlow(CountdownState())
-    private val stopwatchState = MutableStateFlow(StopwatchState())
-
     @Volatile
     private var mediaController: MediaController? = null
+
+    private val _mediaArtwork = MutableStateFlow<Bitmap?>(null)
+    /** Album art of the active media session, or null when there is none. */
+    val mediaArtwork: StateFlow<Bitmap?> = _mediaArtwork.asStateFlow()
+
+    private val _mediaMeta = MutableStateFlow(MediaMeta())
+    /** Title/artist/playing state of the active media session for the expanded bar. */
+    val mediaMeta: StateFlow<MediaMeta> = _mediaMeta.asStateFlow()
 
     private val coreFlow: Flow<List<PortEvent>> = combine(
         chargingFlow(),
@@ -94,27 +89,22 @@ class DynamicPortRepository @Inject constructor(
         mediaFlow(),
     ) { charging, calls, hotspot, media -> charging + calls + hotspot + media }
 
-    /** Every live port activity, already prioritised and with expired peeks removed. */
+    /** Every live activity, already prioritised and with expired peeks removed. */
     val events: Flow<List<PortEvent>> = combine(
         coreFlow,
-        notificationFlow(),
-        unlockFlow(),
-        tickerFlow(),
-    ) { core, notifications, unlock, _ ->
-        val now = System.currentTimeMillis()
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val merged = core + notifications + unlock
+        navigationFlow(),
+    ) { core, navigation ->
+        val merged = core + navigation
         val calls = merged.filter { it.type == PortEventType.CALL }
         val bestCall = calls.firstOrNull { it.sourceKey != null } ?: calls.firstOrNull()
         val rest = merged.filter { it.type != PortEventType.CALL }
         val withCall = if (bestCall != null) rest + bestCall else rest
-        val withMedia = if (withCall.none { it.type == PortEventType.MEDIA }) {
+        val withMedia = if (withCall.none { it.type == PortEventType.MEDIA && it.title != FALLBACK_MEDIA_TITLE }) {
             fallbackMediaEvent()?.let { withCall + it } ?: withCall
         } else {
             withCall
         }
-        val owned = listOfNotNull(timerEvent(nowElapsed), stopwatchEvent(nowElapsed))
-        DynamicPortPlanner.active(withMedia + owned, now)
+        DynamicPortPlanner.active(withMedia, System.currentTimeMillis())
     }
 
     // ------------------------------------------------------------------ actions
@@ -138,67 +128,37 @@ class DynamicPortRepository @Inject constructor(
         return runCatching { controller.transportControls.skipToNext(); true }.getOrDefault(false)
     }
 
+    fun skipPrevious(): Boolean {
+        val controller = mediaController ?: return false
+        return runCatching { controller.transportControls.skipToPrevious(); true }.getOrDefault(false)
+    }
+
     fun openNotification(key: String): Boolean = notificationRepository.activate(key)
 
     fun openPackage(packageName: String): Boolean = appRepository.launchPackage(packageName)
-
-    fun startTimer(minutes: Int) {
-        val duration = minutes.coerceIn(1, 180) * 60_000L
-        timerState.value = CountdownState(
-            totalMillis = duration,
-            remainingAtPause = duration,
-            running = true,
-            startedAtElapsed = SystemClock.elapsedRealtime(),
-            finished = false,
-        )
-    }
-
-    fun toggleTimer() {
-        val now = SystemClock.elapsedRealtime()
-        val current = timerState.value
-        if (current.totalMillis <= 0L) return
-        timerState.value = if (current.running) {
-            current.copy(running = false, remainingAtPause = current.remaining(now))
-        } else {
-            if (current.finished || current.remainingAtPause <= 0L) return
-            current.copy(running = true, startedAtElapsed = now)
-        }
-    }
-
-    fun cancelTimer() {
-        timerState.value = CountdownState()
-    }
-
-    fun toggleStopwatch() {
-        val now = SystemClock.elapsedRealtime()
-        val current = stopwatchState.value
-        stopwatchState.value = if (current.running) {
-            current.copy(running = false, accumulatedMillis = current.elapsed(now))
-        } else {
-            current.copy(running = true, startedAtElapsed = now)
-        }
-    }
-
-    fun resetStopwatch() {
-        stopwatchState.value = StopwatchState()
-    }
 
     // ------------------------------------------------------------------ sources
 
     private fun chargingFlow(): Flow<List<PortEvent>> = callbackFlow {
         fun emitState() {
             val status = SystemStatusRepository.readStatus(appContext)
-            val event = if (status.plugged) {
+            val indicator = DynamicBarPlanner.chargingIndicator(
+                level = status.batteryLevel,
+                plugged = status.plugged,
+                charging = status.isCharging,
+            )
+            val event = if (indicator == com.andle.core.common.dynamicbar.ChargingIndicator.NONE) {
+                null
+            } else {
                 PortEvent(
                     id = "charging",
                     type = PortEventType.CHARGING,
-                    title = if (status.isCharging) "Charging" else "Plugged in",
-                    subtitle = DynamicPortPlanner.percent(status.batteryLevel),
+                    title = DynamicBarPlanner.chargingTitle(indicator),
+                    subtitle = DynamicBarPlanner.chargingLabel(indicator, status.batteryLevel),
                     timestamp = System.currentTimeMillis(),
                     progress = DynamicPortPlanner.batteryProgress(status.batteryLevel),
+                    count = status.batteryLevel,
                 )
-            } else {
-                null
             }
             trySend(listOfNotNull(event))
         }
@@ -210,6 +170,7 @@ class DynamicPortRepository @Inject constructor(
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_BATTERY_LOW)
+            addAction(Intent.ACTION_BATTERY_OKAY)
         }
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         emitState()
@@ -264,9 +225,9 @@ class DynamicPortRepository @Inject constructor(
             // No phone-state permission: AudioManager's audio mode is still a genuine call signal.
             val audio = appContext.getSystemService(AudioManager::class.java)
             val pollJob = launch {
-                while (isActive) {
+                while (true) {
                     trySend(listOfNotNull(audioModeEvent(audio?.mode)))
-                    delay(1_500)
+                    kotlinx.coroutines.delay(1_500)
                 }
             }
             awaitClose { pollJob.cancel() }
@@ -303,28 +264,31 @@ class DynamicPortRepository @Inject constructor(
             awaitClose { }
             return@callbackFlow
         }
-        val callback = object : TetheringManager.TetheringEventCallback {
-            override fun onTetheredInterfacesChanged(interfaces: MutableSet<TetheringInterface>) {
-                val wifi = interfaces.count { it.type == TetheringManager.TETHERING_WIFI }
-                val event = if (interfaces.isNotEmpty()) {
+        var clients: Int = -1
+        fun publish(interfaces: Set<TetheringInterface>) {
+            if (interfaces.isEmpty()) {
+                trySend(emptyList())
+                return
+            }
+            val wifi = interfaces.count { it.type == TetheringManager.TETHERING_WIFI }
+            val type = if (wifi > 0) "Wi-Fi hotspot" else "Tethering"
+            trySend(
+                listOf(
                     PortEvent(
                         id = "hotspot",
                         type = PortEventType.HOTSPOT,
                         title = "Hotspot on",
-                        subtitle = when {
-                            wifi > 0 -> "Sharing Wi-Fi with nearby devices"
-                            interfaces.size == 1 -> {
-                                val name = runCatching { interfaces.first().getInterface() }.getOrNull().orEmpty()
-                                "Tethering over ${name.ifBlank { "USB" }}"
-                            }
-                            else -> "${interfaces.size} tethered interfaces"
-                        },
+                        subtitle = type,
                         timestamp = System.currentTimeMillis(),
-                    )
-                } else {
-                    null
-                }
-                trySend(listOfNotNull(event))
+                        count = clients,
+                    ),
+                ),
+            )
+        }
+        val callback = object : TetheringManager.TetheringEventCallback {
+            override fun onTetheredInterfacesChanged(interfaces: MutableSet<TetheringInterface>) {
+                publish(interfaces)
+                HotspotClientCounter.request(appContext) { count -> clients = count }
             }
         }
         val registered = runCatching {
@@ -335,6 +299,46 @@ class DynamicPortRepository @Inject constructor(
         awaitClose {
             if (registered) runCatching { manager.unregisterTetheringEventCallback(callback) }
         }
+    }
+
+    private fun navigationFlow(): Flow<List<PortEvent>> = callbackFlow {
+        val job = launch {
+            notificationRepository.notifications.collect { list ->
+                val visible = list.filter { it.packageName != appContext.packageName && !it.isGroupSummary }
+                val navigation = visible.firstOrNull { NavigationRules.isNavigation(it) }
+                val call = visible.firstOrNull { NavigationRules.isCall(it) }
+                val events = buildList {
+                    navigation?.let { item ->
+                        add(
+                            PortEvent(
+                                id = "navigation",
+                                type = PortEventType.NAVIGATION,
+                                title = item.title.ifBlank { "Navigation" },
+                                subtitle = item.text,
+                                packageName = item.packageName,
+                                timestamp = System.currentTimeMillis(),
+                                sourceKey = item.key,
+                            ),
+                        )
+                    }
+                    call?.let { item ->
+                        add(
+                            PortEvent(
+                                id = "call-notification",
+                                type = PortEventType.CALL,
+                                title = item.title.ifBlank { "Call" },
+                                subtitle = item.text,
+                                packageName = item.packageName,
+                                timestamp = System.currentTimeMillis(),
+                                sourceKey = item.key,
+                            ),
+                        )
+                    }
+                }
+                trySend(events)
+            }
+        }
+        awaitClose { job.cancel() }
     }
 
     private fun mediaFlow(): Flow<List<PortEvent>> = callbackFlow {
@@ -358,6 +362,20 @@ class DynamicPortRepository @Inject constructor(
         fun publish() {
             val chosen = choose(latestControllers)
             mediaController = chosen
+            if (chosen == null) {
+                _mediaArtwork.value = null
+                _mediaMeta.value = MediaMeta()
+            } else {
+                val meta = chosen.metadata
+                _mediaArtwork.value = artworkFrom(meta)
+                _mediaMeta.value = MediaMeta(
+                    title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "",
+                    artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
+                    packageName = chosen.packageName,
+                    isPlaying = chosen.playbackState?.state == PlaybackState.STATE_PLAYING ||
+                        chosen.playbackState?.state == PlaybackState.STATE_BUFFERING,
+                )
+            }
             trySend(listOfNotNull(chosen?.toPortEvent()))
         }
 
@@ -390,7 +408,23 @@ class DynamicPortRepository @Inject constructor(
             if (registered) runCatching { sessionManager.removeOnActiveSessionsChangedListener(listener) }
             mediaController = null
             latestControllers = emptyList()
+            _mediaArtwork.value = null
+            _mediaMeta.value = MediaMeta()
         }
+    }
+
+    private fun artworkFrom(meta: MediaMetadata?): Bitmap? {
+        if (meta == null) return null
+        val raw = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: return null
+        return runCatching {
+            val size = 256
+            val scale = size.toFloat() / raw.width.coerceAtLeast(1)
+            val height = (raw.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(raw, size, height, true)
+        }.getOrNull()
     }
 
     private fun MediaController.toPortEvent(): PortEvent? {
@@ -424,218 +458,66 @@ class DynamicPortRepository @Inject constructor(
         return PortEvent(
             id = "media",
             type = PortEventType.MEDIA,
-            title = "Media playing",
+            title = FALLBACK_MEDIA_TITLE,
             subtitle = "Open the app to control it",
             timestamp = System.currentTimeMillis(),
             isPlaying = true,
         )
     }
 
-    private fun notificationFlow(): Flow<List<PortEvent>> = callbackFlow {
-        fun map(list: List<AndleNotification>) {
-            val now = System.currentTimeMillis()
-            val visible = list.filter { it.packageName != appContext.packageName && !it.isGroupSummary }
-
-            val navigation = visible.firstOrNull { NavigationRules.isNavigation(it) }
-            val recording = visible.firstOrNull { NavigationRules.isScreenRecording(it) }
-            val call = visible.firstOrNull { NavigationRules.isCall(it) }
-
-            val peekable = visible.filter { item ->
-                val fresh = now - item.timestamp <= DynamicPortPlanner.NOTIFICATION_PEEK_MILLIS
-                fresh && !item.isOngoing && !NavigationRules.isNavigation(item) &&
-                    !NavigationRules.isScreenRecording(item) && !NavigationRules.isCall(item) && !item.isMediaStyle
-            }
-            val newest = peekable.maxByOrNull { it.timestamp }
-
-            val events = buildList {
-                navigation?.let { item ->
-                    add(
-                        PortEvent(
-                            id = "navigation",
-                            type = PortEventType.NAVIGATION,
-                            title = item.title,
-                            subtitle = item.text,
-                            packageName = item.packageName,
-                            timestamp = now,
-                            sourceKey = item.key,
-                        ),
-                    )
-                }
-                recording?.let { item ->
-                    add(
-                        PortEvent(
-                            id = "recording",
-                            type = PortEventType.SCREEN_RECORDING,
-                            title = item.title.ifBlank { "Screen recording" },
-                            subtitle = item.text.ifBlank { "Recording the screen" },
-                            packageName = item.packageName,
-                            timestamp = now,
-                            sourceKey = item.key,
-                        ),
-                    )
-                }
-                call?.let { item ->
-                    add(
-                        PortEvent(
-                            id = "call-notification",
-                            type = PortEventType.CALL,
-                            title = item.title.ifBlank { "Call" },
-                            subtitle = item.text,
-                            packageName = item.packageName,
-                            timestamp = now,
-                            sourceKey = item.key,
-                        ),
-                    )
-                }
-                newest?.let { item ->
-                    add(
-                        PortEvent(
-                            id = "notification:${item.key}",
-                            type = PortEventType.NOTIFICATION,
-                            title = item.title,
-                            subtitle = item.appLabel,
-                            packageName = item.packageName,
-                            timestamp = item.timestamp,
-                            expiresAt = item.timestamp + DynamicPortPlanner.NOTIFICATION_PEEK_MILLIS,
-                            count = peekable.size.coerceAtLeast(1),
-                            sourceKey = item.key,
-                        ),
-                    )
-                }
-            }
-            trySend(events)
-        }
-        val job = launch {
-            notificationRepository.notifications.collect { list -> map(list) }
-        }
-        awaitClose { job.cancel() }
-    }
-
-    private fun unlockFlow(): Flow<List<PortEvent>> = callbackFlow {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    Intent.ACTION_USER_PRESENT -> {
-                        val now = System.currentTimeMillis()
-                        trySend(
-                            listOf(
-                                PortEvent(
-                                    id = "unlock:$now",
-                                    type = PortEventType.UNLOCK,
-                                    title = "Unlocked",
-                                    subtitle = "Welcome back",
-                                    timestamp = now,
-                                    expiresAt = now + DynamicPortPlanner.UNLOCK_PEEK_MILLIS,
-                                ),
-                            ),
-                        )
-                    }
-                    Intent.ACTION_SCREEN_OFF -> trySend(emptyList())
-                }
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
-        ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        trySend(emptyList())
-        awaitClose { runCatching { appContext.unregisterReceiver(receiver) } }
-    }
-
-    /** Recomputed every second by the ticker so the countdown text always moves. */
-    private fun timerEvent(nowElapsed: Long): PortEvent? {
-        val state = timerState.value
-        if (state.totalMillis <= 0L) return null
-        val remaining = state.remaining(nowElapsed)
-        if (state.running && remaining <= 0L && !state.finished) {
-            timerState.value = state.copy(running = false, remainingAtPause = 0L, finished = true)
-            notifyTimerFinished(state.totalMillis)
-            return PortEvent(
-                id = "timer-done",
-                type = PortEventType.TIMER,
-                title = "Timer finished",
-                subtitle = DynamicPortPlanner.formatDuration(state.totalMillis),
-                timestamp = System.currentTimeMillis(),
-            )
-        }
-        if (state.finished) {
-            return PortEvent(
-                id = "timer-done",
-                type = PortEventType.TIMER,
-                title = "Timer finished",
-                subtitle = DynamicPortPlanner.formatDuration(state.totalMillis),
-                timestamp = System.currentTimeMillis(),
-            )
-        }
-        return PortEvent(
-            id = "timer",
-            type = PortEventType.TIMER,
-            title = if (state.running) "Timer" else "Timer paused",
-            subtitle = DynamicPortPlanner.formatDuration(remaining),
-            timestamp = state.startedAtElapsed,
-            progress = DynamicPortPlanner.timerProgress(remaining, state.totalMillis),
-        )
-    }
-
-    private fun stopwatchEvent(nowElapsed: Long): PortEvent? {
-        val state = stopwatchState.value
-        val elapsed = state.elapsed(nowElapsed)
-        if (elapsed <= 0L && !state.running) return null
-        return PortEvent(
-            id = "stopwatch",
-            type = PortEventType.STOPWATCH,
-            title = if (state.running) "Stopwatch" else "Stopwatch paused",
-            subtitle = DynamicPortPlanner.formatDuration(elapsed),
-            timestamp = state.startedAtElapsed,
-            progress = ((elapsed % 60_000L) / 60_000f),
-        )
-    }
-
-    private fun tickerFlow(): Flow<List<PortEvent>> = flow {
-        while (true) {
-            emit(emptyList())
-            delay(1_000)
-        }
-    }
-
-    private fun notifyTimerFinished(totalMillis: Long) {
-        runCatching {
-            val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
-            val channel = NotificationChannel(TIMER_CHANNEL_ID, "Timer", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Alerts when an Andle Dynamic Port timer finishes"
-            }
-            manager.createNotificationChannel(channel)
-            val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)
-            val contentIntent = launchIntent?.let {
-                PendingIntent.getActivity(
-                    appContext,
-                    TIMER_NOTIFICATION_ID,
-                    it,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-            }
-            val notification = NotificationCompat.Builder(appContext, TIMER_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_andle)
-                .setContentTitle("Timer finished")
-                .setContentText("Your ${DynamicPortPlanner.formatDuration(totalMillis)} timer is done")
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setAutoCancel(true)
-                .apply { if (contentIntent != null) setContentIntent(contentIntent) }
-                .build()
-            NotificationManagerCompat.from(appContext).notify(TIMER_NOTIFICATION_ID, notification)
-        }.onFailure { Log.w(TAG, "Could not post the timer notification", it) }
-    }
-
     private companion object {
-        const val TIMER_CHANNEL_ID = "andle_timer"
-        const val TIMER_NOTIFICATION_ID = 4301
         const val TAG = "AndleDynamicPort"
+        const val FALLBACK_MEDIA_TITLE = "Media playing"
     }
 }
 
-/** Pure-ish recognisers for the notifications the Dynamic Port treats specially. */
+/** Title, artist and play state of the active media session. */
+data class MediaMeta(
+    val title: String = "",
+    val artist: String = "",
+    val packageName: String? = null,
+    val isPlaying: Boolean = false,
+)
+
+/**
+ * Asks Android for the number of devices connected to the hotspot.
+ *
+ * The client list is a system API (`TetheringManager.requestConnectedClients`), so a normal app
+ * only gets it on builds that leave the method reachable. When it is not available the callback
+ * returns -1 and the bar shows the hotspot icon without inventing a device count.
+ */
+object HotspotClientCounter {
+    fun request(context: Context, onResult: (Int) -> Unit) {
+        val manager = runCatching { context.getSystemService(TetheringManager::class.java) }.getOrNull()
+        if (manager == null) {
+            onResult(-1)
+            return
+        }
+        val invoked = runCatching {
+            val listenerClass = Class.forName("android.net.TetheringManager\$ConnectedClientsListener")
+            val proxy = java.lang.reflect.Proxy.newProxyInstance(
+                listenerClass.classLoader,
+                arrayOf(listenerClass),
+            ) { _, method, args ->
+                if (method.name == "onClients") {
+                    val clients = args?.firstOrNull() as? Collection<*>
+                    onResult(clients?.size ?: 0)
+                }
+                null
+            }
+            val method = TetheringManager::class.java.getMethod(
+                "requestConnectedClients",
+                java.util.concurrent.Executor::class.java,
+                listenerClass,
+            )
+            method.invoke(manager, context.mainExecutor, proxy)
+            true
+        }.isSuccess
+        if (!invoked) onResult(-1)
+    }
+}
+
+/** Pure-ish recognisers for the notifications the Dynamic Bar treats specially. */
 object NavigationRules {
     private val navigationPackages = setOf(
         "com.google.android.apps.maps",
@@ -661,21 +543,6 @@ object NavigationRules {
             haystack.contains("navigation") ||
             haystack.contains("navigating") ||
             haystack.contains("turn")
-    }
-
-    fun isScreenRecording(item: AndleNotification): Boolean {
-        val haystack = "${item.title} ${item.text}".lowercase()
-        val looksLikeRecording = haystack.contains("screen record") ||
-            haystack.contains("screen record") ||
-            haystack.contains("screenrecorder") ||
-            haystack.contains("recording screen") ||
-            haystack.contains("screen cast") ||
-            haystack.contains("screencast")
-        if (!looksLikeRecording) return false
-        return item.packageName.contains("systemui", ignoreCase = true) ||
-            item.packageName.contains("screenrecord", ignoreCase = true) ||
-            item.packageName.contains("screencast", ignoreCase = true) ||
-            item.packageName.contains("screenrecorder", ignoreCase = true)
     }
 
     fun isCall(item: AndleNotification): Boolean {

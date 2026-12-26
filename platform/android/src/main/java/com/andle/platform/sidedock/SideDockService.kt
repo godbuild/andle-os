@@ -203,16 +203,10 @@ class SideDockService : Service() {
             return
         }
         val density = resources.displayMetrics.density
-        val screenHeight = screenHeightPx()
-        val maxHeight = (screenHeight * 0.72f).toInt()
         val iconSizePx = ((config.widthDp - 24).coerceIn(36, 56) * density).toInt()
-        val gapPx = (10f * density).toInt()
-        val verticalPadding = (14f * density).toInt()
-        val maxIcons = com.andle.core.common.sidedock.SideDockRules.maxShortcuts(screenHeight, config.widthDp, density)
-        val shortcutKeys = config.shortcuts.take(maxIcons)
+        // Up to 14 applications; the plus button is the last slot and is hidden at 14.
+        val shortcutKeys = config.shortcuts.take(com.andle.core.common.sidedock.SideDockRules.MAX_APPS)
         val icons = shortcutKeys.map { key -> appRepository.iconFor(key, iconSizePx) }
-        val panelHeight = (verticalPadding * 2 + icons.size.coerceAtLeast(1) * iconSizePx +
-            (icons.size - 1).coerceAtLeast(0) * gapPx).coerceAtMost(maxHeight)
         val panelWidth = (config.widthDp * density).toInt() + (8f * density).toInt()
         val sideGravity = if (config.side == DockSide.RIGHT) Gravity.END else Gravity.START
 
@@ -230,7 +224,16 @@ class SideDockService : Service() {
             gravity = Gravity.TOP or Gravity.START
         }
 
-        val panel = SideDockPanelView(this, config, icons) { index -> onShortcut(shortcutKeys, index) }
+        val panel = SideDockPanelView(
+            context = this,
+            config = config,
+            icons = icons,
+            onSelect = { index -> onShortcut(shortcutKeys, index) },
+            onPlus = { openSideDockEditor() },
+        )
+        // The dock keeps its original dimensions whatever the application count: four visible
+        // app slots plus the plus button; further apps scroll inside the same panel.
+        val panelHeight = panel.fixedPanelHeight()
         val panelParams = WindowManager.LayoutParams(
             panelWidth,
             panelHeight,
@@ -307,6 +310,18 @@ class SideDockService : Service() {
         }
     }
 
+    /** The plus button opens Andle's own Side Dock editor (the Settings section). */
+    private fun openSideDockEditor() {
+        mainHandler.post {
+            if (destroyed) return@post
+            closeDock(animated = false)
+            val editor = packageManager.getLaunchIntentForPackage(packageName) ?: return@post
+            editor.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            editor.putExtra(EXTRA_OPEN_SIDE_DOCK, true)
+            runCatching { startActivity(editor) }.onFailure { Log.w(TAG, "Could not open the Side Dock editor", it) }
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (destroyed) return
@@ -378,6 +393,7 @@ class SideDockService : Service() {
     companion object {
         const val ACTION_START = "com.andle.platform.sidedock.START"
         const val ACTION_STOP = "com.andle.platform.sidedock.STOP"
+        const val EXTRA_OPEN_SIDE_DOCK = "com.andle.platform.sidedock.OPEN_EDITOR"
         private const val CHANNEL_ID = "andle_side_dock"
         private const val NOTIFICATION_ID = 4201
         private const val TAG = "AndleSideDock"

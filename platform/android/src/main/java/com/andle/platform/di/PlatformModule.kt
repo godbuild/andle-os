@@ -15,6 +15,8 @@ object PlatformModule {
 
     @Provides
     @Singleton
-    fun provideWeatherRepository(@ApplicationContext context: Context): WeatherRepository =
-        WeatherRepository(context)
+    fun provideWeatherRepository(
+        @ApplicationContext context: Context,
+        preferencesRepository: com.andle.core.data.prefs.AndlePreferencesRepository,
+    ): WeatherRepository = WeatherRepository(context, preferencesRepository)
 }

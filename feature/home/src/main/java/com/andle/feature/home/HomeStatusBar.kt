@@ -45,19 +45,18 @@ import com.andle.platform.model.SystemStatus
 /**
  * Andle's own status bar drawn on the Home screen.
  *
- * Left: clock and the dedicated Notification Centre button (bell + unread badge).
- * Right: a button that opens the Control Centre, showing real connectivity indicators, the
- * power-saving leaf and the battery capsule (charging state, percentage inside the icon, red fill
- * and a low-battery hint at 15% or below).
+ * Left: the clock. Right: real connectivity indicators, the power-saving leaf and the battery
+ * capsule (charging state, percentage inside the icon, low-battery state at 15% or below).
+ *
+ * Andle has no notification centre or control centre of its own: Android's native notification
+ * shade and Quick Settings remain the only ones, and the Dynamic Bar around the camera cutout
+ * shows the live activity summary.
  */
 @Composable
 fun HomeStatusBar(
     status: SystemStatus,
     prefs: AndlePreferences,
     modifier: Modifier = Modifier,
-    notificationCount: Int = 0,
-    onOpenNotifications: () -> Unit = {},
-    onOpenControlCentre: () -> Unit = {},
 ) {
     val colors = AndleTheme.colors
     val context = LocalContext.current
@@ -79,19 +78,13 @@ fun HomeStatusBar(
             ),
             color = colors.onWallpaper,
         )
-        Spacer(Modifier.width(10.dp))
-        NotificationBellButton(
-            count = notificationCount,
-            onClick = onOpenNotifications,
-        )
         Spacer(Modifier.weight(1f))
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .clickable(role = Role.Button, onClick = onOpenControlCentre)
                 .semantics(mergeDescendants = true) {
                     contentDescription = buildString {
-                        append("Control Centre. Battery ${status.batteryLevel} percent")
+                        append("Status. Battery ${status.batteryLevel} percent")
                         if (status.isCharging) append(", charging")
                         if (status.powerSaveMode) append(", power saving on")
                         if (status.lowBattery) append(", low battery")
@@ -141,48 +134,6 @@ fun HomeStatusBar(
                 showPercentage = prefs.batteryPercentage,
                 lowBattery = status.lowBattery,
             )
-        }
-    }
-}
-
-@Composable
-private fun NotificationBellButton(
-    count: Int,
-    onClick: () -> Unit,
-) {
-    val tint = AndleTheme.colors.onWallpaper
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = if (count > 0) "Open Notification Centre, $count notifications" else "Open Notification Centre"
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = AndleIcons.Bell,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(19.dp),
-        )
-        if (count > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .clip(RoundedCornerShape(50))
-                    .background(scheme.primary)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (count > 99) "99+" else "$count",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                    color = scheme.onPrimary,
-                )
-            }
         }
     }
 }

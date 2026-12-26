@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.andle.core.common.model.FolderStyle
@@ -195,39 +196,6 @@ internal fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMo
     }
 
     AndleCard {
-        Text(text = "Icon pack", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        Text(
-            text = "Andle supports ADW-compatible icon packs installed on your device.",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        val options = listOf("" to "System default") + state.iconPacks.map { it.packageName to it.label }
-        options.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (pkg, label) ->
-                    AndleFilterChip(
-                        text = label,
-                        selected = prefs.iconPackPackage == pkg,
-                        onClick = { viewModel.setIconPack(pkg) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-        if (state.iconPacks.isEmpty()) {
-            AndleInfoNote(text = "No icon packs found. Install an ADW-compatible icon pack, then refresh.")
-            Spacer(Modifier.height(8.dp))
-        }
-        AndlePillButton(
-            text = if (state.iconPacks.isEmpty()) "Refresh icon packs" else "Rescan icon packs",
-            onClick = viewModel::refreshIconPacks,
-            filled = false,
-        )
-    }
-
-    AndleCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Saved themes", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
@@ -364,6 +332,31 @@ internal fun HomeSection(state: SettingsUiState, viewModel: SettingsViewModel) {
     }
 
     AndleCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(text = "Home pages", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(
+                    text = "${state.pageCount} ${if (state.pageCount == 1) "page" else "pages"} configured",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            AndlePillButton(text = "Add page", onClick = viewModel::addPage, icon = Icons.Rounded.Add)
+        }
+        Spacer(Modifier.height(8.dp))
+        AndleInfoNote(
+            text = "Long-press the Home screen to edit: drag icons, create folders, add or remove pages and widgets, and move apps between pages.",
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Application icons
+
+@Composable
+internal fun IconsSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+    val prefs = state.prefs
+    val scheme = MaterialTheme.colorScheme
+    AndleCard {
         AndleSliderRow(
             title = "Icon size",
             subtitle = "Changes the real displayed icon dimensions.",
@@ -426,6 +419,48 @@ internal fun HomeSection(state: SettingsUiState, viewModel: SettingsViewModel) {
     }
 
     AndleCard {
+        Text(text = "Icon pack", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+        Text(
+            text = "Andle supports ADW-compatible icon packs installed on your device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        val options = listOf("" to "System default") + state.iconPacks.map { it.packageName to it.label }
+        options.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (pkg, label) ->
+                    AndleFilterChip(
+                        text = label,
+                        selected = prefs.iconPackPackage == pkg,
+                        onClick = { viewModel.setIconPack(pkg) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        if (state.iconPacks.isEmpty()) {
+            AndleInfoNote(text = "No icon packs found. Install an ADW-compatible icon pack, then refresh.")
+            Spacer(Modifier.height(8.dp))
+        }
+        AndlePillButton(
+            text = if (state.iconPacks.isEmpty()) "Refresh icon packs" else "Rescan icon packs",
+            onClick = viewModel::refreshIconPacks,
+            filled = false,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Bottom Dock
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BottomDockSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+    val prefs = state.prefs
+    val scheme = MaterialTheme.colorScheme
+    var showDockPicker by remember { mutableStateOf(false) }
+    AndleCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Dock shortcuts", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
@@ -487,25 +522,6 @@ internal fun HomeSection(state: SettingsUiState, viewModel: SettingsViewModel) {
             )
         }
     }
-
-    AndleCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(text = "Home pages", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                Text(
-                    text = "${state.pageCount} ${if (state.pageCount == 1) "page" else "pages"} configured",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            AndlePillButton(text = "Add page", onClick = viewModel::addPage, icon = Icons.Rounded.Add)
-        }
-        Spacer(Modifier.height(8.dp))
-        AndleInfoNote(
-            text = "Long-press the Home screen to edit: drag icons, create folders, add or remove pages and widgets, and move apps between pages.",
-        )
-    }
-
     if (showDockPicker) {
         ModalBottomSheet(onDismissRequest = { showDockPicker = false }, containerColor = scheme.surface) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
@@ -561,12 +577,100 @@ internal fun HomeSection(state: SettingsUiState, viewModel: SettingsViewModel) {
 internal fun WidgetsSection(state: SettingsUiState, viewModel: SettingsViewModel) {
     val prefs = state.prefs
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
     var cityInput by remember(prefs.weatherCity) { mutableStateOf(prefs.weatherCity) }
+    val provider = com.andle.core.common.weather.WeatherProvider.fromKey(prefs.weatherProvider)
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { granted ->
+        if (granted.values.any { it }) viewModel.useCurrentLocation() else viewModel.reportLocationDenied()
+    }
 
     AndleInfoNote(
         text = "Add third-party or Andle widgets from the Home screen: long-press Home, then \"Add widget\". Widgets are hosted with Android's AppWidgetHost.",
     )
 
+    AndleCard {
+        AndleSwitchRow(
+            title = "Weather widget",
+            subtitle = "Shown beside the clock and inside the Smart Stack. Forecasts come from ${provider.label}.",
+            checked = prefs.weatherEnabled,
+            onCheckedChange = viewModel::setWeatherEnabled,
+            icon = AndleIcons.Sun,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = cityInput,
+                onValueChange = { cityInput = it },
+                singleLine = true,
+                label = { Text("City") },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            AndlePillButton(text = "Update", onClick = { viewModel.setWeatherCity(cityInput) })
+        }
+        Spacer(Modifier.height(8.dp))
+        AndlePillButton(
+            text = "Use my current location",
+            onClick = {
+                if (com.andle.platform.weather.LocationResolver.hasLocationPermission(context)) {
+                    viewModel.useCurrentLocation()
+                } else {
+                    locationLauncher.launch(
+                        arrayOf(
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        ),
+                    )
+                }
+            },
+            filled = false,
+        )
+        Spacer(Modifier.height(10.dp))
+        AndleChoiceField(
+            title = "Weather provider",
+            options = com.andle.core.common.weather.WeatherProvider.selectable.map { it.label },
+            selectedIndex = com.andle.core.common.weather.WeatherProvider.selectable.indexOf(provider).coerceAtLeast(0),
+            onSelect = { index ->
+                viewModel.setWeatherProvider(com.andle.core.common.weather.WeatherProvider.selectable[index].key)
+            },
+            subtitle = provider.description,
+        )
+        Spacer(Modifier.height(8.dp))
+        val snapshot: WeatherSnapshot? = state.weather
+        Text(
+            text = when {
+                snapshot != null && snapshot.isValid ->
+                    "${snapshot.city}: ${snapshot.temperatureC.roundToInt()}° · ${snapshot.description} · H ${snapshot.highC.roundToInt()}° L ${snapshot.lowC.roundToInt()}°"
+                prefs.weatherCity.isBlank() -> "No city set yet. Enter a city name and tap Update."
+                else -> "No cached forecast yet for ${prefs.weatherCity}."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        AndleInfoNote(
+            text = "Weather refreshes every 30 minutes with WorkManager when a network is available and caches the last forecast for offline use. \"Use my current location\" asks Android for location access and uses the device's last known fix to find your city; you can always type a city instead. The provider you pick is used for every refresh.",
+        )
+    }
+
+    AndleCard {
+        AndleSwitchRow(
+            title = "Suggestions row",
+            subtitle = "Up to four suggested apps under the Smart Stack. Needs usage access and is computed on-device.",
+            checked = prefs.showSuggestionsRow,
+            onCheckedChange = viewModel::setShowSuggestionsRow,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Smart Stack
+
+@Composable
+internal fun SmartStackSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+    val prefs = state.prefs
+    val scheme = MaterialTheme.colorScheme
     AndleCard {
         AndleSwitchRow(
             title = "Show Smart Stack",
@@ -578,14 +682,9 @@ internal fun WidgetsSection(state: SettingsUiState, viewModel: SettingsViewModel
         AndleDivider()
         AndleChoiceField(
             title = "Smart Stack rotation",
-            options = listOf("Off", "15 min", "30 min", "Hourly"),
-            selectedIndex = when (WidgetRotation.fromKey(prefs.smartStackRotation)) {
-                WidgetRotation.OFF -> 0
-                WidgetRotation.MINUTES_15 -> 1
-                WidgetRotation.MINUTES_30 -> 2
-                WidgetRotation.HOURLY -> 3
-            },
-            onSelect = { viewModel.setSmartStackRotation(listOf("OFF", "MINUTES_15", "MINUTES_30", "HOURLY")[it]) },
+            options = listOf("Off", "5 min", "15 min", "30 min", "Hourly"),
+            selectedIndex = WidgetRotation.selectable.indexOf(WidgetRotation.fromKey(prefs.smartStackRotation)).coerceAtLeast(0),
+            onSelect = { viewModel.setSmartStackRotation(WidgetRotation.selectable[it].name) },
             subtitle = "Automatic rotation cycles the cards while the Home screen is visible.",
         )
         AndleChoiceField(
@@ -661,53 +760,6 @@ internal fun WidgetsSection(state: SettingsUiState, viewModel: SettingsViewModel
             }
         }
     }
-
-    AndleCard {
-        AndleSwitchRow(
-            title = "Weather widget",
-            subtitle = "Shown beside the clock and inside the Smart Stack. Forecasts come from Open-Meteo.",
-            checked = prefs.weatherEnabled,
-            onCheckedChange = viewModel::setWeatherEnabled,
-            icon = AndleIcons.Sun,
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = cityInput,
-                onValueChange = { cityInput = it },
-                singleLine = true,
-                label = { Text("City") },
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            AndlePillButton(text = "Update", onClick = { viewModel.setWeatherCity(cityInput) })
-        }
-        Spacer(Modifier.height(8.dp))
-        val snapshot: WeatherSnapshot? = state.weather
-        Text(
-            text = when {
-                snapshot != null && snapshot.isValid ->
-                    "${snapshot.city}: ${snapshot.temperatureC.roundToInt()}° · ${snapshot.description} · H ${snapshot.highC.roundToInt()}° L ${snapshot.lowC.roundToInt()}°"
-                prefs.weatherCity.isBlank() -> "No city set yet. Enter a city name and tap Update."
-                else -> "No cached forecast yet for ${prefs.weatherCity}."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        AndleInfoNote(
-            text = "Weather refreshes every 30 minutes with WorkManager when a network is available and caches the last forecast for offline use. No location permission is used.",
-        )
-    }
-
-    AndleCard {
-        AndleSwitchRow(
-            title = "Suggestions row",
-            subtitle = "Up to four suggested apps under the Smart Stack. Needs usage access and is computed on-device.",
-            checked = prefs.showSuggestionsRow,
-            onCheckedChange = viewModel::setShowSuggestionsRow,
-        )
-    }
 }
 
 // ---------------------------------------------------------------- Status bar
@@ -748,189 +800,42 @@ internal fun StatusBarSection(state: SettingsUiState, viewModel: SettingsViewMod
 // ---------------------------------------------------------------- Navigation
 
 @Composable
-internal fun NavigationSection(state: SettingsUiState, viewModel: SettingsViewModel) {
+internal fun NavigationSection(state: SettingsUiState, viewModel: SettingsViewModel, onOpenConceal: () -> Unit) {
+    val prefs = state.prefs
+    val scheme = MaterialTheme.colorScheme
     AndleCard {
         AndleSectionHeader(title = "Gestures on Andle", subtitle = "Andle adds no navigation buttons of its own.")
         Spacer(Modifier.height(10.dp))
         GesturesCard()
     }
-    AndleInfoNote(
-        text = "Android owns system navigation: Back, Home, Recents and edge gestures all come from Android, and Andle neither draws nor replaces them. Andle has removed its old Back/Home/Recents buttons, its gesture hint bar and its separate Recents screen.\n\nOn Andle's own screens:\n• Swipe up on Home to open the App Library; swipe up again on any layer to return Home.\n• Swipe down from the top-left half for the Notification Centre.\n• Swipe down from the top-right half for the Control Centre.\n• Android's Back closes the top-most Andle layer (panel, folder, edit mode, or returns to the first page).",
-    )
-}
-
-// ---------------------------------------------------------------- Dynamic Port
-
-@Composable
-internal fun DynamicPortSection(state: SettingsUiState, viewModel: SettingsViewModel) {
-    val prefs = state.prefs
-    val scheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    var phoneStateGranted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
+    AndleCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon = AndleIcons.Lock, tint = scheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(text = "Conceal", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(
+                    text = "Encrypted private vault. Swipe up with two fingers on the Home screen to open it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        AndlePillButton(text = "Open Conceal", onClick = onOpenConceal, filled = false)
     }
-    val phonePermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted -> phoneStateGranted = granted }
-
     AndleCard {
         AndleSwitchRow(
-            title = "Enable Dynamic Port",
-            subtitle = "A compact pill at the top of Andle that expands into live activities.",
+            title = "Show Dynamic Bar",
+            subtitle = "Live activities around the front camera: hotspot, notifications, music and charging.",
             checked = prefs.dynamicPortEnabled,
             onCheckedChange = viewModel::setDynamicPortEnabled,
             icon = AndleIcons.Island,
         )
-        AndleDivider()
-        AndleSwitchRow(
-            title = "Peek for incoming notifications",
-            subtitle = "Shows a brief pill with the newest notification and how many are waiting.",
-            checked = prefs.dynamicPortNotificationPeek,
-            onCheckedChange = viewModel::setDynamicPortNotificationPeek,
-        )
     }
-
-    AndleCard {
-        Text(text = "Live activities", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "Every activity comes from a real Android signal: charging broadcasts, the media session, telephony call state, TetheringManager's hotspot callback, the Google Maps navigation notification, the system screen-recorder notification, active notifications and the device-unlock broadcast. Andle also runs a real timer and stopwatch that you can start from the expanded port.",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon = AndleIcons.Phone, tint = scheme.primary)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(text = "Phone state for call events", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                Text(
-                    text = if (phoneStateGranted) {
-                        "Granted — ringing and in-call states come from the telephony call state"
-                    } else {
-                        "Optional — without it Andle still detects calls from the audio mode and dialer notifications"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            AndlePillButton(
-                text = if (phoneStateGranted) "Granted" else "Allow",
-                onClick = { phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
-                enabled = !phoneStateGranted,
-                filled = false,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        AndleInfoNote(
-            text = "Android does not expose face-unlock events to third-party apps, so the unlock activity uses the real device-unlock broadcast (ACTION_USER_PRESENT) that fires after face, fingerprint or PIN unlock. Media titles and playback controls need notification access. The port is drawn on Andle's own screens; drawing it over other apps would need the overlay permission used by the Side Dock.",
-        )
-    }
-}
-
-// ---------------------------------------------------------------- Notifications
-
-@Composable
-internal fun NotificationsSection(state: SettingsUiState, viewModel: SettingsViewModel) {
-    val prefs = state.prefs
-    val scheme = MaterialTheme.colorScheme
-    val hasAccess = state.permissions.hasNotificationAccess
-
-    AndleCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon = AndleIcons.Bell, tint = scheme.primary)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(text = "Notification access", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                Text(
-                    text = if (hasAccess) "Granted — Andle can read active notifications" else "Not granted",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            AndleBadge(
-                text = if (hasAccess) "Allowed" else "Off",
-                containerColor = if (hasAccess) scheme.primary else scheme.secondaryContainer,
-                contentColor = if (hasAccess) scheme.onPrimary else scheme.onSecondaryContainer,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        AndlePillButton(
-            text = if (hasAccess) "Manage notification access" else "Allow notification access",
-            onClick = viewModel::openNotificationAccess,
-            filled = !hasAccess,
-        )
-    }
-
-    AndleCard {
-        AndleSwitchRow(
-            title = "Group notifications by app",
-            subtitle = "Shows one expandable card per application, newest notifications first.",
-            checked = prefs.notificationGrouping,
-            onCheckedChange = viewModel::setNotificationGrouping,
-        )
-        AndleSwitchRow(
-            title = "Notification history",
-            subtitle = "Keeps dismissed notifications available for the current session in memory only.",
-            checked = prefs.notificationHistory,
-            onCheckedChange = viewModel::setNotificationHistory,
-        )
-        AndleDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon = AndleIcons.Controls, tint = scheme.tertiary)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(text = "Control Centre", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                Text(
-                    text = "Separate from notifications. Open it from the status bar button or swipe down on the right half of Home: brightness, volume, Wi-Fi, Bluetooth, airplane, auto-rotate, sound, hotspot and battery.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon = AndleIcons.Bell, tint = scheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(text = "Notification Centre", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                Text(
-                    text = "Dedicated bell button in the status bar or swipe down on the left half of Home. Grouped by app, expandable, swipe-to-dismiss and clear-all; dismissals are mirrored to Android.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-
-    AndleCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(text = "Modify system settings", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                Text(
-                    text = if (state.permissions.hasWriteSettings) {
-                        "Granted — brightness and auto-rotate can be changed from the Control Centre"
-                    } else {
-                        "Needed for the brightness and auto-rotate controls"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            AndlePillButton(
-                text = if (state.permissions.hasWriteSettings) "Manage" else "Grant",
-                onClick = viewModel::openWriteSettings,
-                filled = false,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        AndleInfoNote(
-            text = "Volume and mute change the real media stream through AudioManager. Wi-Fi, Bluetooth, mobile data, airplane mode and hotspot open Android's official panels or settings screens because apps cannot toggle those protected switches directly. Andle's centres are separate from Android's system shade.",
-        )
-    }
+    AndleInfoNote(
+        text = "Android owns system navigation and the native notification shade: Back, Home, Recents, edge gestures and the Quick Settings pull-down all come from Android, and Andle neither draws nor replaces them.\n\nOn Andle's own screens:\n• Swipe up on Home to open the App Library page that follows the app pages; swipe up again on any layer to return Home.\n• Swipe up with two fingers on Home to open Conceal.\n• Android's Back closes the top-most Andle layer (folder, edit mode, or returns to the first page).",
+    )
 }
 
 // ---------------------------------------------------------------- App Library
@@ -1232,6 +1137,13 @@ internal fun AboutSection(state: SettingsUiState, viewModel: SettingsViewModel, 
                 color = scheme.onSurfaceVariant,
             )
             Text(text = "com.andle.launcher", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Andle OS is made in Nigeria by Dbuili Technologies Inc.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
         }
     }
     AndleCard {
@@ -1239,21 +1151,18 @@ internal fun AboutSection(state: SettingsUiState, viewModel: SettingsViewModel, 
             title = "Setup assistant",
             subtitle = "Revisit onboarding steps, permissions and defaults.",
             value = "Open",
-            onClick = {
-                viewModel.markSetupRevisit()
-                onOpenSetup()
-            },
+            onClick = { onOpenSetup() },
             icon = AndleIcons.Navigation,
         )
         AndleDivider()
         AndleValueRow(
             title = "Send feedback",
-            subtitle = "Opens your email app with a blank message.",
+            subtitle = "Opens your email app addressed to andle@gmail.com.",
             value = "Email",
             onClick = {
                 runCatching {
                     context.startActivity(
-                        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:andle@gmail.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }
             },

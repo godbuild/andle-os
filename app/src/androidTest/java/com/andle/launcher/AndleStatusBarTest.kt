@@ -2,13 +2,12 @@ package com.andle.launcher
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.andle.core.data.prefs.AndlePreferences
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.feature.home.HomeStatusBar
 import com.andle.platform.model.SystemStatus
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,9 +19,7 @@ class AndleStatusBarTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun statusBarOpensNotificationCentreAndControlCentreIndependently() {
-        var notifications = 0
-        var controlCentre = 0
+    fun statusBarShowsDeviceStateWithoutNotificationOrControlCentreButtons() {
         composeRule.setContent {
             AndleTheme {
                 HomeStatusBar(
@@ -33,17 +30,11 @@ class AndleStatusBarTest {
                         wifiConnected = true,
                     ),
                     prefs = AndlePreferences(),
-                    notificationCount = 3,
-                    onOpenNotifications = { notifications++ },
-                    onOpenControlCentre = { controlCentre++ },
                 )
             }
         }
 
-        composeRule.onNodeWithContentDescription("Open Notification Centre, 3 notifications").performClick()
-        composeRule.onNodeWithContentDescription("Control Centre", substring = true).performClick()
-
-        assertEquals(1, notifications)
-        assertEquals(1, controlCentre)
+        composeRule.onNodeWithContentDescription("Status", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Open Notification Centre", substring = true).assertDoesNotExist()
     }
 }

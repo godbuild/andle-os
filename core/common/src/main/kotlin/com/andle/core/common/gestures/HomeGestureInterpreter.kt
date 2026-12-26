@@ -2,8 +2,6 @@ package com.andle.core.common.gestures
 
 enum class HomeGesture {
     NONE,
-    OPEN_NOTIFICATION_CENTRE,
-    OPEN_CONTROL_CENTRE,
     GO_HOME,
     OPEN_APP_LIBRARY,
 }
@@ -13,7 +11,7 @@ enum class BackAction { CLOSE_PANEL, CLOSE_FOLDER, EXIT_EDIT, GO_HOME_PAGE, NONE
 /** Everything the gesture rules need to know about the current launcher state. */
 data class GestureContext(
     val currentPage: Int = 0,
-    /** True while the Notification Centre or the Control Centre is open. */
+    /** Kept for source compatibility with callers; Andle no longer has its own panels. */
     val panelOpen: Boolean = false,
     val folderOpen: Boolean = false,
     val editMode: Boolean = false,
@@ -28,18 +26,17 @@ data class GestureContext(
 }
 
 /**
- * Andle's on-Home gesture rules. Android owns system navigation (Back, Home, its own Recents
- * screen and edge gestures): Andle draws no navigation buttons and does not intercept edge
- * swipes. These rules only interpret swipes that happen on Andle's own Home surface:
+ * Andle's on-Home gesture rules. Android owns system navigation and the native notification
+ * shade / Quick Settings: Andle does not intercept edge swipes or top-edge pull-downs, so the
+ * native shade always opens. These rules only interpret swipes on Andle's own Home surface:
  *
- * - swipe up on the Home page opens the App Library; when a layer is open it returns Home,
- * - swipe down from the top area opens the Control Centre (right half) or the Notification Centre (left half),
+ * - swipe up opens the App Library (the page after the app pages); with a layer open it returns Home,
+ * - the two-finger upward swipe opens Conceal and is handled separately by the Home screen,
  * - Back comes from Android and closes the top-most Andle layer first.
  */
 object HomeGestureInterpreter {
     const val SWIPE_UP_THRESHOLD_DP = 56f
-    const val SWIPE_DOWN_THRESHOLD_DP = 48f
-    const val PANEL_START_ZONE_DP = 160f
+    const val TWO_FINGER_SWIPE_UP_THRESHOLD_DP = 64f
 
     fun onSwipeUp(context: GestureContext, distanceDp: Float): HomeGesture = when {
         distanceDp < SWIPE_UP_THRESHOLD_DP -> HomeGesture.NONE
@@ -47,18 +44,9 @@ object HomeGestureInterpreter {
         else -> HomeGesture.OPEN_APP_LIBRARY
     }
 
-    fun onSwipeDown(
-        context: GestureContext,
-        startYDp: Float,
-        distanceDp: Float,
-        fromRightHalf: Boolean = false,
-    ): HomeGesture = when {
-        distanceDp < SWIPE_DOWN_THRESHOLD_DP -> HomeGesture.NONE
-        context.panelOpen || context.folderOpen -> HomeGesture.NONE
-        startYDp > PANEL_START_ZONE_DP -> HomeGesture.NONE
-        fromRightHalf -> HomeGesture.OPEN_CONTROL_CENTRE
-        else -> HomeGesture.OPEN_NOTIFICATION_CENTRE
-    }
+    /** True when a two-finger upward swipe is long enough to open Conceal. */
+    fun isConcealSwipe(pointerCount: Int, distanceDp: Float): Boolean =
+        pointerCount >= 2 && distanceDp >= TWO_FINGER_SWIPE_UP_THRESHOLD_DP
 
     /** Back closes the top-most Andle layer before anything else. */
     fun backAction(context: GestureContext): BackAction = when {

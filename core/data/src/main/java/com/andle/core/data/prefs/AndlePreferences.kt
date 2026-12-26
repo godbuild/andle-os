@@ -73,6 +73,9 @@ data class AndlePreferences(
     val searchMatchesPackages: Boolean = true,
     val dynamicPortEnabled: Boolean = true,
     val dynamicPortNotificationPeek: Boolean = true,
+    val wallpaperId: String = "system",
+    val wallpaperDepthEffect: Boolean = false,
+    val weatherProvider: String = "OPEN_METEO",
 )
 
 private object PrefKeys {
@@ -130,6 +133,9 @@ private object PrefKeys {
     val SEARCH_PACKAGES = booleanPreferencesKey("search_matches_packages")
     val DYNAMIC_PORT_ENABLED = booleanPreferencesKey("dynamic_port_enabled")
     val DYNAMIC_PORT_NOTIFICATION_PEEK = booleanPreferencesKey("dynamic_port_notification_peek")
+    val WALLPAPER_ID = stringPreferencesKey("wallpaper_id")
+    val WALLPAPER_DEPTH = booleanPreferencesKey("wallpaper_depth_effect")
+    val WEATHER_PROVIDER = stringPreferencesKey("weather_provider")
 }
 
 private fun Preferences.toModel() = AndlePreferences(
@@ -188,6 +194,9 @@ private fun Preferences.toModel() = AndlePreferences(
     searchMatchesPackages = this[PrefKeys.SEARCH_PACKAGES] ?: true,
     dynamicPortEnabled = this[PrefKeys.DYNAMIC_PORT_ENABLED] ?: true,
     dynamicPortNotificationPeek = this[PrefKeys.DYNAMIC_PORT_NOTIFICATION_PEEK] ?: true,
+    wallpaperId = this[PrefKeys.WALLPAPER_ID] ?: "system",
+    wallpaperDepthEffect = this[PrefKeys.WALLPAPER_DEPTH] ?: false,
+    weatherProvider = this[PrefKeys.WEATHER_PROVIDER] ?: "OPEN_METEO",
 )
 
 fun AndlePreferences.toBackup(): BackupPreferences = BackupPreferences(
@@ -301,6 +310,9 @@ fun BackupPreferences.toDataStore(): AndlePreferences = AndlePreferences(
 suspend fun readWeatherCity(dataStore: DataStore<Preferences>): String =
     dataStore.data.catch { emit(emptyPreferences()) }.first()[PrefKeys.WEATHER_CITY] ?: ""
 
+suspend fun readWeatherProvider(dataStore: DataStore<Preferences>): String =
+    dataStore.data.catch { emit(emptyPreferences()) }.first()[PrefKeys.WEATHER_PROVIDER] ?: "OPEN_METEO"
+
 class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     val preferences: Flow<AndlePreferences> = dataStore.data
@@ -312,6 +324,9 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         dataStore.edit { block(it) }
     }
+
+    /** One-shot read of the current preferences (used by background helpers and the vault overlays). */
+    suspend fun snapshot(): AndlePreferences = preferences.first()
 
     suspend fun setThemeMode(value: String) = edit { it[PrefKeys.THEME_MODE] = value }
     suspend fun setAccentId(value: String) = edit { it[PrefKeys.ACCENT_ID] = value }
@@ -367,6 +382,9 @@ class AndlePreferencesRepository(private val dataStore: DataStore<Preferences>) 
     suspend fun setSearchMatchesPackages(value: Boolean) = edit { it[PrefKeys.SEARCH_PACKAGES] = value }
     suspend fun setDynamicPortEnabled(value: Boolean) = edit { it[PrefKeys.DYNAMIC_PORT_ENABLED] = value }
     suspend fun setDynamicPortNotificationPeek(value: Boolean) = edit { it[PrefKeys.DYNAMIC_PORT_NOTIFICATION_PEEK] = value }
+    suspend fun setWallpaperId(value: String) = edit { it[PrefKeys.WALLPAPER_ID] = value }
+    suspend fun setWallpaperDepthEffect(value: Boolean) = edit { it[PrefKeys.WALLPAPER_DEPTH] = value }
+    suspend fun setWeatherProvider(value: String) = edit { it[PrefKeys.WEATHER_PROVIDER] = value }
 
     /** Replaces every preference from a backup while keeping onboarding state intact. */
     suspend fun restoreFromBackup(backup: BackupPreferences) {

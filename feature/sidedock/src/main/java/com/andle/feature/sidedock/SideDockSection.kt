@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -204,22 +206,28 @@ fun SideDockSettingsSection(
                         color = scheme.onSurface,
                     )
                     Text(
-                        text = "${state.shortcuts.size} of 8 slots used",
+                        text = "${state.shortcuts.size} of ${com.andle.core.common.sidedock.SideDockRules.MAX_APPS} apps pinned",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
                 }
                 AndlePillButton(
-                    text = if (state.shortcuts.size >= 8) "Full" else "Add app",
+                    text = if (state.shortcuts.size >= com.andle.core.common.sidedock.SideDockRules.MAX_APPS) "Full" else "Add app",
                     onClick = { showPicker = true },
-                    enabled = state.shortcuts.size < 8,
+                    enabled = state.shortcuts.size < com.andle.core.common.sidedock.SideDockRules.MAX_APPS,
                     icon = Icons.Rounded.Add,
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            SideDockPreview(
+                apps = state.shortcuts,
+                side = DockSide.fromKey(state.prefs.sideDockSide),
+                opacity = state.prefs.sideDockOpacity,
+            )
+            Spacer(Modifier.height(8.dp))
             if (state.shortcuts.isEmpty()) {
-                Spacer(Modifier.padding(top = 8.dp))
                 Text(
-                    text = "No shortcuts yet. Add up to 8 apps to the dock.",
+                    text = "No shortcuts yet. Add up to ${com.andle.core.common.sidedock.SideDockRules.MAX_APPS} apps to the dock; four are visible at once and the rest scroll inside the same panel.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                 )
@@ -293,6 +301,116 @@ fun SideDockSettingsSection(
             },
             onDismiss = { showPicker = false },
         )
+    }
+}
+
+/**
+ * Live preview of the Side Dock: the panel always keeps its five-slot height (four visible apps
+ * plus the plus button in the fifth slot) and scrolls internally when more apps are pinned.
+ */
+@Composable
+private fun SideDockPreview(
+    apps: List<InstalledApp>,
+    side: DockSide,
+    opacity: Int,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val rules = com.andle.core.common.sidedock.SideDockRules
+    val plusSlot = rules.plusSlot(apps.size)
+    val slotCount = rules.slotCount(apps.size)
+    val visibleSlots = rules.VISIBLE_SLOTS
+    val scrollState = androidx.compose.foundation.rememberScrollState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHighest)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Live preview",
+                style = MaterialTheme.typography.titleSmall,
+                color = scheme.onSurface,
+            )
+            Text(
+                text = if (plusSlot >= 0) {
+                    "Plus button in slot ${plusSlot + 1} · ${apps.size} of ${rules.MAX_APPS} apps"
+                } else {
+                    "Full · plus button hidden until an app is removed"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (slotCount > visibleSlots) {
+                    "Dock size stays fixed; ${slotCount - visibleSlots} more slot(s) scroll inside."
+                } else {
+                    "Dock size stays fixed at five slots."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.outline,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .width((64 + 8).dp)
+                .height((5 * 46 + 20).dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(scheme.surfaceContainerLow),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                apps.forEachIndexed { index, app ->
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(scheme.primary.copy(alpha = opacity / 100f * 0.9f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = app.label.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = scheme.onPrimary,
+                        )
+                    }
+                    if (index == 3 && apps.size > 4) {
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(scheme.outlineVariant),
+                        )
+                    }
+                }
+                if (plusSlot >= 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(scheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Plus button slot",
+                            tint = scheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

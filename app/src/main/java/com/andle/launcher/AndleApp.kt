@@ -44,7 +44,8 @@ import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.feature.applibrary.AppLibraryScreen
-import com.andle.feature.home.DynamicPortHost
+import com.andle.feature.conceal.ConcealScreen
+import com.andle.feature.home.DynamicBarHost
 import com.andle.feature.home.HomeScreen
 import com.andle.feature.settings.SettingsScreen
 import com.andle.feature.settings.SettingsSection
@@ -58,6 +59,8 @@ fun AndleApp(
 ) {
     val prefs by rootViewModel.prefs.collectAsStateWithLifecycle()
     val startDestination by rootViewModel.startDestination.collectAsStateWithLifecycle()
+    val dynamicBarRunning by rootViewModel.dynamicBarRunning.collectAsStateWithLifecycle()
+    val pendingRoute by rootViewModel.pendingRoute.collectAsStateWithLifecycle()
     val themeMode = ThemeMode.fromKey(prefs.themeMode)
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -133,6 +136,12 @@ fun AndleApp(
             }
         }
 
+        LaunchedEffect(pendingRoute, navController) {
+            val destination = pendingRoute ?: return@LaunchedEffect
+            navController.navigate(destination)
+            rootViewModel.consumeNavigation()
+        }
+
         CompositionLocalProvider(LocalMotionScale provides motionScale) {
         Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
@@ -147,6 +156,8 @@ fun AndleApp(
                 HomeScreen(
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenAppLibrary = { navController.navigate(Routes.APP_LIBRARY) },
+                    onOpenConceal = { navController.navigate(Routes.CONCEAL) },
+                    onOpenWallpaper = { navController.navigate(Routes.settingsSection(SettingsSection.WALLPAPER)) },
                     onOpenWeatherSettings = { navController.navigate(Routes.settingsSection(SettingsSection.WIDGETS)) },
                 )
             }
@@ -159,6 +170,7 @@ fun AndleApp(
                     onBack = { navController.popBackStack() },
                     onOpenSection = { section -> navController.navigate(Routes.settingsSection(section)) },
                     onOpenSetup = { navController.navigate(Routes.SETUP) },
+                    onOpenConceal = { navController.navigate(Routes.CONCEAL) },
                 )
             }
             composable(
@@ -170,7 +182,11 @@ fun AndleApp(
                     onBack = { navController.popBackStack() },
                     onOpenSection = { section -> navController.navigate(Routes.settingsSection(section)) },
                     onOpenSetup = { navController.navigate(Routes.SETUP) },
+                    onOpenConceal = { navController.navigate(Routes.CONCEAL) },
                 )
+            }
+            composable(Routes.CONCEAL) {
+                ConcealScreen(onClose = { navController.popBackStack() })
             }
             composable(Routes.SETUP) {
                 SetupScreen(
@@ -189,15 +205,11 @@ fun AndleApp(
                 )
             }
         }
-        // The Dynamic Port sits above every Andle screen so live activities stay reachable from
-        // Home, the App Library and Settings. It is hidden during the first-run Setup Assistant.
-        if (prefs.setupCompleted || route == Routes.HOME) {
-            DynamicPortHost(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 4.dp),
-            )
+        // The Dynamic Bar sits around the front camera cutout. When the user granted "Display
+        // over other apps", DynamicBarOverlayService draws it above every app (including Andle)
+        // and this in-app host stays out of the way. It is hidden during the first-run Setup.
+        if ((prefs.setupCompleted || route == Routes.HOME) && prefs.dynamicPortEnabled && !dynamicBarRunning) {
+            DynamicBarHost(modifier = Modifier.fillMaxSize())
         }
         }
         }

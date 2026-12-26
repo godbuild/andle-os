@@ -1,5 +1,6 @@
 package com.andle.feature.home
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -9,13 +10,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,19 +26,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -54,10 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -71,20 +74,17 @@ import com.andle.core.common.gestures.HomeGestureInterpreter
 import com.andle.core.common.layout.GridMath
 import com.andle.core.common.model.AppFolder
 import com.andle.core.common.model.ClockStyle
-import com.andle.core.common.model.DockSide
 import com.andle.core.common.model.HomeItemType
 import com.andle.core.common.model.InstalledApp
 import com.andle.core.common.model.SmartStackStyle
 import com.andle.core.common.model.WidgetRotation
 import com.andle.core.designsystem.components.AndleIcons
-import com.andle.core.designsystem.components.AndlePillButton
 import com.andle.core.designsystem.components.GlassCard
 import com.andle.core.designsystem.theme.AndleMotion
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.core.designsystem.theme.LocalMotionScale
 import com.andle.feature.applibrary.AppIcon
-import com.andle.feature.notifications.ControlCentrePanel
-import com.andle.feature.notifications.NotificationCentrePanel
+import com.andle.feature.applibrary.AppLibraryScreen
 import com.andle.feature.widgets.ClockDateWidget
 import com.andle.feature.widgets.SmartStackConfig
 import com.andle.feature.widgets.SmartStackWidget
@@ -97,20 +97,19 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenAppLibrary: () -> Unit,
+    onOpenConceal: () -> Unit = onOpenSettings,
+    onOpenWallpaper: () -> Unit = onOpenSettings,
     onOpenWeatherSettings: () -> Unit = onOpenSettings,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = AndleTheme.colors
-    val scheme = MaterialTheme.colorScheme
     val appRepository = remember(viewModel) { viewModel.appRepository }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val motionScale = LocalMotionScale.current
 
-    // Which Andle panel is open. Notification Centre and Control Centre are independent panels.
-    var panel by rememberSaveable { mutableStateOf<HomePanel?>(null) }
-    val shadeOpen = panel != null
     var showAddApp by remember { mutableStateOf(false) }
     var addToFolderId by remember { mutableStateOf<Long?>(null) }
     var showPageManager by remember { mutableStateOf(false) }
@@ -154,16 +153,14 @@ fun HomeScreen(
         }
     }
 
-    val motionScale = LocalMotionScale.current
     val density = LocalDensity.current
     val gestureContext = GestureContext(
         currentPage = state.currentPage,
-        panelOpen = panel != null,
+        panelOpen = false,
         folderOpen = state.openFolderId != null,
         editMode = state.editMode,
     )
     val goHome: () -> Unit = {
-        panel = null
         viewModel.closeFolder()
         viewModel.setEditMode(false)
         selectedKeys = emptySet()
@@ -172,7 +169,7 @@ fun HomeScreen(
     }
     val handleBack: () -> Unit = {
         when (HomeGestureInterpreter.backAction(gestureContext)) {
-            BackAction.CLOSE_PANEL -> panel = null
+            BackAction.CLOSE_PANEL -> Unit
             BackAction.CLOSE_FOLDER -> viewModel.closeFolder()
             BackAction.EXIT_EDIT -> {
                 viewModel.setEditMode(false)
@@ -187,21 +184,25 @@ fun HomeScreen(
     }
     val handleGesture: (HomeGesture) -> Unit = { gesture ->
         when (gesture) {
-            HomeGesture.OPEN_NOTIFICATION_CENTRE -> panel = HomePanel.NOTIFICATIONS
-            HomeGesture.OPEN_CONTROL_CENTRE -> panel = HomePanel.CONTROL
             HomeGesture.GO_HOME -> goHome()
-            HomeGesture.OPEN_APP_LIBRARY -> onOpenAppLibrary()
+            // The App Library is the page after the app pages: swiping up scrolls to it.
+            HomeGesture.OPEN_APP_LIBRARY -> scope.launch {
+                pagerState.animateScrollToPage(
+                    state.libraryPageIndex,
+                    animationSpec = tween(AndleMotion.millis(260, motionScale)),
+                )
+            }
             HomeGesture.NONE -> Unit
         }
     }
     val currentOnGesture by rememberUpdatedState(handleGesture)
+    val currentOnConceal by rememberUpdatedState(onOpenConceal)
 
     // Home always consumes Android's Back: it closes Andle's top layer, and otherwise does nothing
     // so the launcher never exits to another app. System navigation itself belongs to Android.
     BackHandler(enabled = true) { handleBack() }
 
     val swipeUpThresholdPx = with(density) { HomeGestureInterpreter.SWIPE_UP_THRESHOLD_DP.dp.toPx() }
-    val panelStartZonePx = with(density) { HomeGestureInterpreter.PANEL_START_ZONE_DP.dp.toPx() }
 
     val smartConfig = remember(
         state.prefs.smartStackRotation,
@@ -232,9 +233,8 @@ fun HomeScreen(
             selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
         },
         onCreateFolder = {
-            val page = state.currentPageItems
             val keys = selectedKeys.toList()
-            if (page != null && keys.size >= 2) {
+            if (state.currentPageItems != null && keys.size >= 2) {
                 viewModel.createFolder(keys)
                 selectedKeys = emptySet()
             }
@@ -253,18 +253,29 @@ fun HomeScreen(
         onOpenDockOptions = { app -> dockOptionsApp = app },
     )
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val screenWidthPx = with(density) { maxWidth.toPx() }.toInt()
+        val screenHeightPx = with(density) { maxHeight.toPx() }.toInt()
+
+        // In-app wallpaper (built-in, custom or the blurred depth background).
+        val backgroundLayer = state.wallpaper.depthBackground ?: state.wallpaper.background
+        if (backgroundLayer != null) {
+            Image(
+                bitmap = backgroundLayer.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to colors.wallpaperScrim.copy(alpha = 0.62f),
-                        0.26f to colors.wallpaperScrim.copy(alpha = 0.14f),
-                        0.68f to colors.wallpaperScrim.copy(alpha = 0.1f),
-                        1f to colors.wallpaperScrim.copy(alpha = 0.66f),
+                        0f to colors.wallpaperScrim.copy(alpha = if (backgroundLayer != null) 0.44f else 0.62f),
+                        0.26f to colors.wallpaperScrim.copy(alpha = if (backgroundLayer != null) 0.08f else 0.14f),
+                        0.68f to colors.wallpaperScrim.copy(alpha = if (backgroundLayer != null) 0.08f else 0.1f),
+                        1f to colors.wallpaperScrim.copy(alpha = if (backgroundLayer != null) 0.52f else 0.66f),
                     ),
                 ),
         )
@@ -279,16 +290,11 @@ fun HomeScreen(
                 HomeStatusBar(
                     status = state.status,
                     prefs = state.prefs,
-                    notificationCount = state.notificationCount,
-                    onOpenNotifications = { panel = HomePanel.NOTIFICATIONS },
-                    onOpenControlCentre = { panel = HomePanel.CONTROL },
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val containerWidth = maxWidth
-                val halfWidthPx = with(density) { containerWidth.toPx() } / 2f
                 val showSuggestions = state.prefs.showSuggestionsRow && state.suggestions.isNotEmpty()
                 val showSmartStack = state.prefs.showSmartStack && smartConfig.cardCount > 0
                 val fixedHeight = 40.dp +
@@ -328,115 +334,41 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 12.dp)
-                        .pointerInput(gestureContext, swipeUpThresholdPx, panelStartZonePx, halfWidthPx) {
-                            if (gestureContext.folderOpen || gestureContext.panelOpen || gestureContext.editMode) {
-                                return@pointerInput
-                            }
+                        .pointerInput(gestureContext, state.libraryPageIndex) {
+                            if (gestureContext.folderOpen || gestureContext.editMode) return@pointerInput
                             val ctx = gestureContext
-                            var total = 0f
-                            var startY = 0f
-                            var startX = 0f
-                            detectVerticalDragGestures(
-                                onDragStart = { offset ->
-                                    total = 0f
-                                    startY = offset.y
-                                    startX = offset.x
-                                },
-                                onVerticalDrag = { change, amount ->
-                                    total += amount
-                                    change.consume()
-                                },
-                                onDragEnd = {
-                                    if (total < 0f) {
-                                        currentOnGesture(
-                                            HomeGestureInterpreter.onSwipeUp(
-                                                context = ctx,
-                                                distanceDp = (-total) / density.density,
-                                            ),
-                                        )
-                                    } else if (total > 0f) {
-                                        currentOnGesture(
-                                            HomeGestureInterpreter.onSwipeDown(
-                                                context = ctx,
-                                                startYDp = startY / density.density,
-                                                distanceDp = total / density.density,
-                                                fromRightHalf = startX >= halfWidthPx,
-                                            ),
-                                        )
-                                    }
-                                    total = 0f
-                                },
-                                onDragCancel = { total = 0f },
-                            )
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var maxPointers = 1
+                                var totalDy = 0f
+                                var lastY: Float? = null
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.isEmpty()) break
+                                    maxPointers = maxOf(maxPointers, pressed.size)
+                                    val y = pressed.map { it.position.y }.average().toFloat()
+                                    lastY?.let { totalDy += y - it }
+                                    lastY = y
+                                }
+                                val distanceDp = -totalDy / density.density
+                                if (maxPointers >= 2 && HomeGestureInterpreter.isConcealSwipe(maxPointers, distanceDp)) {
+                                    // Two-finger upward swipe opens Conceal.
+                                    currentOnConceal()
+                                } else if (maxPointers == 1 && distanceDp > 0f) {
+                                    currentOnGesture(HomeGestureInterpreter.onSwipeUp(ctx, distanceDp))
+                                }
+                                lastY = null
+                            }
                         },
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(96.dp)
-                            .padding(top = 2.dp, start = 6.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ClockDateWidget(
-                            status = state.status,
-                            style = ClockStyle.fromKey(state.prefs.clockStyle),
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (state.prefs.weatherEnabled && availableWidthForWeather(containerWidth)) {
-                            Spacer(Modifier.width(8.dp))
-                            WeatherWidget(
-                                snapshot = state.weather,
-                                city = state.prefs.weatherCity,
-                                modifier = Modifier.width(136.dp).height(84.dp),
-                                onSetCity = onOpenWeatherSettings,
-                            )
-                        }
-                    }
-
-                    if (showSmartStack) {
-                        Spacer(Modifier.height(4.dp))
-                        SmartStackWidget(
-                            status = state.status,
-                            weather = state.weather,
-                            config = smartConfig,
-                            onOpenWeatherSettings = onOpenWeatherSettings,
-                        )
-                    }
-
-                    if (showSuggestions) {
-                        Spacer(Modifier.height(8.dp))
-                        GlassCard(
-                            modifier = Modifier.fillMaxWidth().height(84.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                state.suggestions.take(4).forEach { app ->
-                                    AppIcon(
-                                        app = app,
-                                        appRepository = appRepository,
-                                        size = 44.dp,
-                                        showLabel = state.prefs.showIconLabels,
-                                        labelColor = colors.onWallpaper,
-                                        shadowedLabel = true,
-                                        iconPackKey = state.prefs.iconPackPackage,
-                                        onClick = { viewModel.launchApp(app.appKey) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .pointerInput(state.editMode) {
-                                if (!state.editMode) {
+                            .padding(top = 2.dp)
+                            .pointerInput(state.editMode, state.isOnLibraryPage) {
+                                if (!state.editMode && !state.isOnLibraryPage) {
                                     detectTapGestures(onLongPress = { viewModel.setEditMode(true) })
                                 }
                             },
@@ -449,6 +381,23 @@ fun HomeScreen(
                             actions = actions,
                             selectedKeys = selectedKeys,
                             pagerState = pagerState,
+                            header = {
+                                HomeMainHeader(
+                                    state = state,
+                                    smartConfig = smartConfig,
+                                    appRepository = appRepository,
+                                    depthForeground = state.wallpaper.depthForeground,
+                                    screenWidthPx = screenWidthPx,
+                                    screenHeightPx = screenHeightPx,
+                                    onOpenWeatherSettings = onOpenWeatherSettings,
+                                    onLaunchApp = viewModel::launchApp,
+                                )
+                            },
+                            libraryContent = {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    AppLibraryScreen(onBack = onOpenAppLibrary, embedded = true)
+                                }
+                            },
                         )
                         if (state.layout.pages.isEmpty()) {
                             Text(
@@ -485,54 +434,24 @@ fun HomeScreen(
                         )
                     }
 
-                    HomeDock(
-                        state = state,
-                        appRepository = appRepository,
-                        gridSpec = gridSpec,
-                        actions = actions,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
-
-                    // Android's system navigation stays in charge: Andle draws no Back, Home or
-                    // Recents controls and no gesture hint of its own.
+                    if (state.editMode) {
+                        // Editing replaces the dock with Wallpaper, Widgets and Settings.
+                        HomeEditDock(
+                            onWallpaper = onOpenWallpaper,
+                            onWidgets = viewModel::openWidgetPicker,
+                            onSettings = onOpenSettings,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    } else {
+                        HomeDock(
+                            state = state,
+                            appRepository = appRepository,
+                            gridSpec = gridSpec,
+                            actions = actions,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
                 }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = shadeOpen,
-            enter = slideInVertically(
-                animationSpec = tween(AndleMotion.millis(240, motionScale)),
-                initialOffsetY = { -it },
-            ) + fadeIn(tween(AndleMotion.millis(180, motionScale))),
-            exit = slideOutVertically(
-                animationSpec = tween(AndleMotion.millis(200, motionScale)),
-                targetOffsetY = { -it },
-            ) + fadeOut(tween(AndleMotion.millis(140, motionScale))),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            when (panel) {
-                HomePanel.NOTIFICATIONS -> NotificationCentrePanel(
-                    prefs = state.prefs,
-                    onOpenControlCentre = { panel = HomePanel.CONTROL },
-                    onOpenSettings = {
-                        panel = null
-                        onOpenSettings()
-                    },
-                    onClose = { panel = null },
-                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-                )
-                HomePanel.CONTROL -> ControlCentrePanel(
-                    notificationCount = state.notificationCount,
-                    onOpenNotifications = { panel = HomePanel.NOTIFICATIONS },
-                    onOpenSettings = {
-                        panel = null
-                        onOpenSettings()
-                    },
-                    onClose = { panel = null },
-                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-                )
-                null -> Unit
             }
         }
 
@@ -665,13 +584,13 @@ fun HomeScreen(
             } else {
                 add(AppOption(label = "Add to dock", icon = Icons.Rounded.Add) { viewModel.addToDock(app) })
             }
-            if (state.pageCount > 1) {
+            if (state.layout.pages.size > 1) {
                 layout.pages.forEachIndexed { index, page ->
                     val item = page.items.firstOrNull { it.type == HomeItemType.APP && it.refId == app.appKey }
                     val targetPageId = state.currentPageItems?.page?.id
                     if (item != null && index != state.currentPage && targetPageId != null) {
                         add(
-                            AppOption(label = "Move to page ${state.currentPage + 1}", icon = AndleIcons.Grid) {
+                            AppOption(label = "Move to page ${index + 1}", icon = AndleIcons.Grid) {
                                 viewModel.moveItemToPage(item.id, targetPageId)
                             },
                         )
@@ -718,7 +637,115 @@ fun HomeScreen(
     }
 }
 
-private fun availableWidthForWeather(width: androidx.compose.ui.unit.Dp): Boolean = width >= 300.dp
+/**
+ * Page 1 content: the two primary widgets (clock and weather), the Smart Stack, suggestions and
+ * — when a depth-effect wallpaper is active — the subject layer drawn over the clock.
+ */
+@Composable
+private fun HomeMainHeader(
+    state: HomeUiState,
+    smartConfig: SmartStackConfig,
+    appRepository: com.andle.platform.apps.AppRepository,
+    depthForeground: Bitmap?,
+    screenWidthPx: Int,
+    screenHeightPx: Int,
+    onOpenWeatherSettings: () -> Unit,
+    onLaunchApp: (String) -> Unit,
+) {
+    val colors = AndleTheme.colors
+    val density = LocalDensity.current
+    val showSuggestions = state.prefs.showSuggestionsRow && state.suggestions.isNotEmpty()
+    val showSmartStack = state.prefs.showSmartStack && smartConfig.cardCount > 0
 
-/** The two independent panels the Home screen can show. */
-private enum class HomePanel { NOTIFICATIONS, CONTROL }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        var headerTopPx by remember { mutableStateOf(0) }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .clipToBounds()
+                .onGloballyPositioned { coordinates -> headerTopPx = coordinates.positionInRoot().y.toInt() },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp)
+                    .padding(top = 2.dp, start = 6.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClockDateWidget(
+                    status = state.status,
+                    style = ClockStyle.fromKey(state.prefs.clockStyle),
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.prefs.weatherEnabled) {
+                    Spacer(Modifier.width(8.dp))
+                    WeatherWidget(
+                        snapshot = state.weather,
+                        city = state.prefs.weatherCity,
+                        modifier = Modifier.width(136.dp).height(84.dp),
+                        onSetCity = onOpenWeatherSettings,
+                    )
+                }
+            }
+            if (depthForeground != null && headerTopPx > 0) {
+                // The subject is drawn over the clock layer while it sits inside the header band,
+                // so it overlaps the clock without covering the app icons below. The full-screen
+                // image is shifted up by the header's window position so its pixels line up with
+                // the background layer exactly.
+                val shift = headerTopPx
+                Image(
+                    bitmap = depthForeground.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .requiredSize(
+                            with(density) { screenWidthPx.toDp() },
+                            with(density) { screenHeightPx.toDp() },
+                        )
+                        .wrapOffset { IntOffset(0, -shift) },
+                )
+            }
+        }
+
+        if (showSmartStack) {
+            Spacer(Modifier.height(4.dp))
+            SmartStackWidget(
+                status = state.status,
+                weather = state.weather,
+                config = smartConfig,
+                onOpenWeatherSettings = onOpenWeatherSettings,
+            )
+        }
+
+        if (showSuggestions) {
+            Spacer(Modifier.height(8.dp))
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().height(84.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    state.suggestions.take(4).forEach { app ->
+                        AppIcon(
+                            app = app,
+                            appRepository = appRepository,
+                            size = 44.dp,
+                            showLabel = state.prefs.showIconLabels,
+                            labelColor = colors.onWallpaper,
+                            shadowedLabel = true,
+                            iconPackKey = state.prefs.iconPackPackage,
+                            onClick = { onLaunchApp(app.appKey) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.wrapOffset(offset: () -> IntOffset): Modifier =
+    this.then(Modifier.offset { offset() })

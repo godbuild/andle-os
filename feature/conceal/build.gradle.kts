@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace = "com.andle.feature.notifications"
+    namespace = "com.andle.feature.conceal"
     compileSdk = 36
 
     defaultConfig {
@@ -38,10 +38,10 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:data"))
     implementation(project(":platform:android"))
-    implementation(project(":feature:widgets"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.biometric)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.kotlinx.coroutines.android)

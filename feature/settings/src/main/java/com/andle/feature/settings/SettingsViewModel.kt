@@ -43,6 +43,7 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val preferencesRepository: AndlePreferencesRepository,
     private val themeRepository: ThemeRepository,
     private val homeRepository: HomeRepository,
@@ -237,6 +238,35 @@ class SettingsViewModel @Inject constructor(
         refreshWeather()
     }
 
+    fun setWeatherProvider(key: String) {
+        launchPref { preferencesRepository.setWeatherProvider(key) }
+        refreshWeather()
+    }
+
+    /** Uses Android's location services (with the permission the user granted) to find the city. */
+    fun useCurrentLocation() {
+        viewModelScope.launch {
+            val city = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.andle.platform.weather.LocationResolver.lastKnownCity(appContext)
+            }
+            if (city.isNullOrBlank()) {
+                _message.value = "No location fix yet. Turn on Location and try again, or type your city."
+            } else {
+                preferencesRepository.setWeatherCity(city)
+                weatherRepository.refresh(city)
+                _message.value = if (weatherRepository.weather.value?.isValid == true) {
+                    "Location found: $city. Forecast updated."
+                } else {
+                    "Location found: $city. Couldn't reach the weather provider yet."
+                }
+            }
+        }
+    }
+
+    fun reportLocationDenied() {
+        _message.value = "Location permission wasn't granted. You can still type a city name."
+    }
+
     fun refreshWeather() {
         viewModelScope.launch {
             val prefs = prefsFlow.value
@@ -325,8 +355,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun markSetupRevisit() {
-        viewModelScope.launch { preferencesRepository.setSetupCompleted(false) }
+    /** Rewinds the Setup Assistant tour to its first step without resetting any user data. */
+    fun startSetupTour() {
+        viewModelScope.launch { preferencesRepository.setSetupStep(0) }
     }
 
     private fun launchPref(block: suspend () -> Unit) {

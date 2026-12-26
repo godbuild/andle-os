@@ -227,9 +227,9 @@ fun GesturesCard(modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GestureInfoRow(AndleIcons.Library, "Swipe up on Home", "Opens the App Library")
-        GestureInfoRow(AndleIcons.Bell, "Swipe down on the left half", "Opens the Notification Centre")
-        GestureInfoRow(AndleIcons.Controls, "Swipe down on the right half", "Opens the Control Centre")
+        GestureInfoRow(AndleIcons.Library, "Swipe up on Home", "Opens the App Library page after the app pages")
+        GestureInfoRow(AndleIcons.Lock, "Two-finger swipe up on Home", "Opens Conceal, the encrypted private vault")
+        GestureInfoRow(AndleIcons.Bell, "Swipe down from the top", "Android's native notification shade and Quick Settings")
         GestureInfoRow(AndleIcons.Navigation, "Back, Home and Recents", "Handled by Android's own system navigation")
     }
 }

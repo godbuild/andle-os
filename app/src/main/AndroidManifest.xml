@@ -27,9 +27,18 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Optional: lets the Dynamic Port show ringing and in-call state from the telephony call state.
-         Without it the port still detects calls from AudioManager's audio mode and dialer notifications. -->
+    <!-- Optional: lets the Dynamic Bar show ringing and in-call state from the telephony call state.
+         Without it the bar still detects calls from AudioManager's audio mode and dialer notifications. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <!-- Optional: Conceal's intruder selfie. Only used while the Conceal unlock screen is open. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+    <!-- Optional: weather from the device's location services. Requested only when the user taps
+         "Use my current location"; typing a city works without any location permission. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <queries>
         <intent>
@@ -87,6 +96,15 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <service
+            android:name="com.andle.platform.dynamicbar.DynamicBarOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Dynamic Bar shown around the front camera cutout over other apps only while the user enables it." />
         </service>
 
         <service

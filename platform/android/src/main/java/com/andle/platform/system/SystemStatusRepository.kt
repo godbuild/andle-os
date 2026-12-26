@@ -26,7 +26,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Real device state used by Andle's status bar, Control Centre, Dynamic Port and battery widgets.
+ * Real device state used by Andle's status bar, Dynamic Bar and battery widgets.
  *
  * Everything is read from Android: battery/charging broadcasts, `PowerManager` for power-saving,
  * `AudioManager` for the media stream, connectivity callbacks for Wi-Fi and mobile signal, and
@@ -102,7 +102,7 @@ class SystemStatusRepository @Inject constructor(
     companion object {
         private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
 
-        /** Reads the current device state. Public so widgets and the Dynamic Port share one truth. */
+        /** Reads the current device state. Public so widgets and the Dynamic Bar share one truth. */
         fun readStatus(context: Context): SystemStatus {
             val appContext = context.applicationContext
             val resolver = appContext.contentResolver

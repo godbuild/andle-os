@@ -30,15 +30,29 @@ import com.andle.platform.system.SystemStatusRepository
 import com.andle.platform.weather.WeatherRepository
 import com.andle.platform.widgets.WidgetHostManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import javax.inject.Inject
+
+/** Bitmaps for the active wallpaper: background (or blurred depth background) and subject layer. */
+data class WallpaperLayers(
+    val background: android.graphics.Bitmap? = null,
+    val depthBackground: android.graphics.Bitmap? = null,
+    val depthForeground: android.graphics.Bitmap? = null,
+) {
+    val hasWallpaper: Boolean get() = background != null || depthBackground != null
+    val hasDepth: Boolean get() = depthBackground != null && depthForeground != null
+}
 
 private data class HomeExtras(
     val usage: List<com.andle.core.common.model.AppUsageStat>,
@@ -65,6 +79,7 @@ data class HomeUiState(
     val notificationCount: Int = 0,
     val status: SystemStatus = SystemStatus(),
     val weather: WeatherSnapshot? = null,
+    val wallpaper: WallpaperLayers = WallpaperLayers(),
     val permissionState: PermissionState = PermissionState(),
     val hasUsageAccess: Boolean = false,
     val editMode: Boolean = false,
@@ -73,10 +88,15 @@ data class HomeUiState(
     val widgetPickerPageId: Long? = null,
     val message: String? = null,
 ) {
-    val pageCount: Int get() = layout.pages.size
+    /** The App Library page always follows the last Home page. */
+    val libraryPageIndex: Int get() = layout.pages.size
+
+    val pageCount: Int get() = layout.pages.size + 1
+
+    val isOnLibraryPage: Boolean get() = currentPage >= libraryPageIndex
 
     val currentPageItems: HomePageItems?
-        get() = layout.pages.getOrNull(currentPage.coerceIn(0, (layout.pages.lastIndex).coerceAtLeast(0)))
+        get() = layout.pages.getOrNull(currentPage)
 
     val openFolder: AppFolder? get() = openFolderId?.let { layout.folders[it] }
 }
@@ -94,6 +114,7 @@ class HomeViewModel @Inject constructor(
     val widgetHostManager: WidgetHostManager,
     private val notificationRepository: NotificationRepository,
     private val splitScreenManager: SplitScreenManager,
+    private val wallpaperController: com.andle.platform.wallpaper.WallpaperController,
 ) : ViewModel() {
 
     private val local = MutableStateFlow(HomeLocalState())
@@ -111,16 +132,37 @@ class HomeViewModel @Inject constructor(
     private val notificationFlow = notificationRepository.notifications
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val wallpaperFlow: StateFlow<WallpaperLayers> = prefsFlow
+        .mapLatest { prefs -> prefs.wallpaperId to prefs.wallpaperDepthEffect }
+        .distinctUntilChanged()
+        .mapLatest { (wallpaperId, depthEnabled) ->
+            withContext(Dispatchers.IO) {
+                val background = wallpaperController.loadWallpaper(wallpaperId)
+                if (depthEnabled && background != null) {
+                    WallpaperLayers(
+                        background = background,
+                        depthBackground = wallpaperController.loadDepthBackground(wallpaperId) ?: background,
+                        depthForeground = wallpaperController.loadDepthForeground(wallpaperId),
+                    )
+                } else {
+                    WallpaperLayers(background = background)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, WallpaperLayers())
+
     private val baseFlow: StateFlow<HomeUiState> = combine(
         appsFlow,
         layoutFlow,
         prefsFlow,
-        combine(statusFlow, weatherFlow) { status, weather -> status to weather },
+        combine(statusFlow, weatherFlow, wallpaperFlow) { status, weather, wallpaper ->
+            Triple(status, weather, wallpaper)
+        },
         combine(usageFlow, hasUsage, permissionState, notificationFlow) { usage, access, permissions, notifications ->
             HomeExtras(usage, access, permissions, notifications.count { !it.isGroupSummary })
         },
     ) { apps, layout, prefs, statusAndWeather, extras ->
-        val (status, weather) = statusAndWeather
+        val (status, weather, wallpaper) = statusAndWeather
         val appsByKey = apps.associateBy { it.appKey }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val homePackages = homePackages(layout)
@@ -145,15 +187,17 @@ class HomeViewModel @Inject constructor(
             notificationCount = extras.notificationCount,
             status = status,
             weather = weather,
+            wallpaper = wallpaper,
             permissionState = extras.permissions,
             hasUsageAccess = extras.hasUsageAccess,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
     val uiState: StateFlow<HomeUiState> = combine(baseFlow, local) { base, localState ->
+        val page = localState.currentPage.coerceIn(0, (base.pageCount - 1).coerceAtLeast(0))
         base.copy(
-            editMode = localState.editMode,
-            currentPage = localState.currentPage.coerceIn(0, (base.layout.pages.lastIndex).coerceAtLeast(0)),
+            editMode = localState.editMode && page < base.libraryPageIndex,
+            currentPage = page,
             openFolderId = localState.openFolderId,
             widgetPickerPageId = localState.widgetPickerPageId,
             message = localState.message,

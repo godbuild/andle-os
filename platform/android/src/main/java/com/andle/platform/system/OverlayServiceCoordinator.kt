@@ -40,6 +40,7 @@ class OverlayServiceCoordinator @Inject constructor(
     @ApplicationContext context: Context,
     private val preferencesRepository: AndlePreferencesRepository,
     private val sideDockController: com.andle.platform.sidedock.SideDockController,
+    private val dynamicBarController: com.andle.platform.dynamicbar.DynamicBarController,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -74,13 +75,18 @@ class OverlayServiceCoordinator @Inject constructor(
         observing = true
         scope.launch {
             combine(
-                preferencesRepository.preferences.map { it.sideDockEnabled }.distinctUntilChanged(),
+                preferencesRepository.preferences
+                    .map { it.sideDockEnabled to it.dynamicPortEnabled }
+                    .distinctUntilChanged(),
                 _isDefaultHome,
                 foreground,
-            ) { sideDockEnabled, defaultHome, isForeground ->
-                sideDockEnabled && (defaultHome || isForeground)
-            }.collect { active ->
-                sideDockController.sync(active)
+            ) { (sideDockEnabled, dynamicBarEnabled), defaultHome, isForeground ->
+                val allowed = defaultHome || isForeground
+                (sideDockEnabled && allowed) to (dynamicBarEnabled && allowed)
+            }.collect { (sideDockActive, dynamicBarActive) ->
+                // Side Dock and Dynamic Bar are independent services with their own windows.
+                sideDockController.sync(sideDockActive)
+                dynamicBarController.sync(dynamicBarActive)
             }
         }
     }

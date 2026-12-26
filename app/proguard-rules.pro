@@ -24,3 +24,10 @@
 # Services the system binds to by manifest name.
 -keep class com.andle.platform.notifications.AndleNotificationListenerService { *; }
 -keep class com.andle.platform.sidedock.SideDockService { *; }
+-keep class com.andle.platform.dynamicbar.DynamicBarOverlayService { *; }
+
+# ML Kit subject segmentation loads its bundled model and native task classes reflectively.
+-keep class com.google.mlkit.vision.segmentation.** { *; }
+-keep class com.google.mediapipe.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.mediapipe.**

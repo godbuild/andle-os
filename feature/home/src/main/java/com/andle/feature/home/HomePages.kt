@@ -62,6 +62,7 @@ import com.andle.core.common.model.HomeItemType
 import com.andle.core.common.model.HomePageItems
 import com.andle.core.common.model.InstalledApp
 import com.andle.core.designsystem.components.AndleDivider
+import com.andle.core.designsystem.components.AndleIcons
 import com.andle.core.designsystem.components.GlassCard
 import com.andle.core.designsystem.theme.AndleTheme
 import com.andle.feature.applibrary.AppIcon
@@ -103,6 +104,10 @@ fun HomePager(
     selectedKeys: Set<String>,
     pagerState: PagerState,
     modifier: Modifier = Modifier,
+    /** Main-home-screen content (clock, weather, Smart Stack, suggestions): Page 1 only. */
+    header: (@Composable () -> Unit)? = null,
+    /** Content of the App Library page that always follows the last app page. */
+    libraryContent: (@Composable () -> Unit)? = null,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -111,16 +116,24 @@ fun HomePager(
         pageSpacing = 20.dp,
         beyondViewportPageCount = 1,
     ) { pageIndex ->
-        val page = state.layout.pages.getOrNull(pageIndex) ?: return@HorizontalPager
-        HomePageContent(
-            page = page,
-            state = state,
-            gridSpec = gridSpec,
-            appRepository = appRepository,
-            widgetHostManager = widgetHostManager,
-            actions = actions,
-            selectedKeys = selectedKeys,
-        )
+        val page = state.layout.pages.getOrNull(pageIndex)
+        if (page == null) {
+            // Everything after the app pages is the App Library page.
+            if (libraryContent != null) libraryContent()
+            return@HorizontalPager
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (pageIndex == 0 && header != null) header()
+            HomePageContent(
+                page = page,
+                state = state,
+                gridSpec = gridSpec,
+                appRepository = appRepository,
+                widgetHostManager = widgetHostManager,
+                actions = actions,
+                selectedKeys = selectedKeys,
+            )
+        }
     }
 }
 
@@ -621,6 +634,71 @@ fun HomeDock(
                 )
             }
         }
+    }
+}
+
+/**
+ * Replaces the bottom dock while the Home screen is in edit mode: Wallpaper, Widgets and
+ * Settings (Andle Settings, never Android Settings).
+ */
+@Composable
+fun HomeEditDock(
+    onWallpaper: () -> Unit,
+    onWidgets: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(scheme.surfaceContainerHigh.copy(alpha = 0.94f))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EditDockOption(
+            label = "Wallpaper",
+            icon = AndleIcons.Palette,
+            onClick = onWallpaper,
+            modifier = Modifier.weight(1f),
+        )
+        EditDockOption(
+            label = "Widgets",
+            icon = AndleIcons.Widgets,
+            onClick = onWidgets,
+            modifier = Modifier.weight(1f),
+        )
+        EditDockOption(
+            label = "Settings",
+            icon = AndleIcons.Controls,
+            onClick = onSettings,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun EditDockOption(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(scheme.primary.copy(alpha = 0.14f))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurface, maxLines = 1)
     }
 }
 

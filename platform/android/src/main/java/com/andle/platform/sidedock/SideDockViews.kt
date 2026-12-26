@@ -9,10 +9,12 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.os.Build
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.andle.core.common.model.DockSide
+import com.andle.core.common.sidedock.SideDockRules
 import com.andle.platform.model.SideDockConfig
 import kotlin.math.min
 
@@ -74,25 +76,34 @@ internal class SideDockHandleView(
     }
 }
 
-/** Rounded translucent panel that hosts side dock app shortcuts. */
+/**
+ * Rounded translucent panel that hosts side dock app shortcuts.
+ *
+ * The panel always keeps the same height: four application slots plus the plus button in the
+ * fifth slot. With more applications the list scrolls inside the panel (up to 14 applications).
+ * The plus button is the last slot and disappears only when the dock holds 14 applications.
+ */
 internal class SideDockPanelView(
     context: Context,
     config: SideDockConfig,
     icons: List<ImageBitmap?>,
     private val onSelect: (Int) -> Unit,
+    private val onPlus: () -> Unit,
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
     private val iconSize = ((config.widthDp - 24).coerceIn(36, 56)) * density
     private val iconGap = 10f * density
+    private val verticalPadding = 14f * density
     private val alpha = (config.opacityPercent.coerceIn(30, 100) * 255 / 100)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     /**
      * Icon bitmaps are copied into software bitmaps up front. A software Canvas cannot draw
      * Bitmap.Config.HARDWARE bitmaps (some adaptive icons and icon packs produce them), which
      * would throw inside onDraw and take the whole process down.
      */
-    private val bitmaps: List<Bitmap?> = icons.map { image ->
+    private val bitmaps: List<Bitmap?> = icons.take(SideDockRules.MAX_APPS).map { image ->
         runCatching {
             val source = image?.asAndroidBitmap() ?: return@runCatching null
             if (source.isRecycled) return@runCatching null
@@ -103,7 +114,19 @@ internal class SideDockPanelView(
             }
         }.getOrNull()
     }
-    private val iconCount = bitmaps.size
+    private val appCount = bitmaps.size
+    private val showPlus = SideDockRules.showsPlusButton(appCount)
+    private val slotCount = SideDockRules.slotCount(appCount)
+    private val visibleSlots = SideDockRules.visibleSlots(slotCount).coerceAtLeast(1)
+
+    private val step = iconSize + iconGap
+    private val maxScroll: Float
+        get() = (contentHeight() - viewportHeight()).coerceAtLeast(0f)
+    private var scrollY = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    private var downScroll = 0f
+    private var dragging = false
 
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(alpha, 23, 44, 72)
@@ -117,18 +140,46 @@ internal class SideDockPanelView(
     private val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(70, 255, 255, 255)
     }
+    private val plusFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(46, 255, 255, 255)
+    }
+    private val plusStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(230, 255, 255, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val scrollTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(40, 255, 255, 255)
+    }
+    private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(170, 255, 255, 255)
+    }
     private val panelRect = RectF()
     private val iconRect = RectF()
     private val clipPath = Path()
 
     init {
         contentDescription = "Andle side dock"
+        isClickable = true
     }
 
-    private fun contentTop(): Float {
-        val count = iconCount.coerceAtLeast(1)
-        val total = count * iconSize + (count - 1) * iconGap
-        return (height - total) / 2f
+    private fun viewportHeight(): Float {
+        val slots = visibleSlots.coerceAtLeast(1)
+        return verticalPadding * 2 + slots * iconSize + (slots - 1) * iconGap
+    }
+
+    private fun contentHeight(): Float {
+        val slots = slotCount.coerceAtLeast(1)
+        return verticalPadding * 2 + slots * iconSize + (slots - 1) * iconGap
+    }
+
+    /** Fixed height for the dock panel so its dimensions never change with the app count. */
+    fun fixedPanelHeight(): Int = viewportHeight().toInt()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(width, fixedPanelHeight())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -138,40 +189,94 @@ internal class SideDockPanelView(
         panelRect.set(inset, 0f, width - inset, height.toFloat())
         val radius = min(28f * density, width / 2f)
         canvas.drawRoundRect(panelRect, radius, radius, panelPaint)
-        canvas.drawRoundRect(panelRect, radius, radius, borderPaint)
 
+        val clip = canvas.save()
+        canvas.clipRect(panelRect)
         val centerX = panelRect.centerX()
-        var top = contentTop()
+        val start = verticalPadding - scrollY
         val iconRadius = iconSize * 0.24f
-        bitmaps.forEach { bitmap ->
+
+        for (slot in 0 until slotCount) {
+            val top = start + slot * step
+            if (top + iconSize < 0f || top > height) continue
             iconRect.set(centerX - iconSize / 2f, top, centerX + iconSize / 2f, top + iconSize)
-            clipPath.reset()
-            clipPath.addRoundRect(iconRect, iconRadius, iconRadius, Path.Direction.CW)
-            if (bitmap != null) {
-                val saved = canvas.save()
-                runCatching {
-                    canvas.clipPath(clipPath)
-                    canvas.drawBitmap(bitmap, null, iconRect, iconPaint)
+            if (slot < appCount) {
+                val bitmap = bitmaps[slot]
+                clipPath.reset()
+                clipPath.addRoundRect(iconRect, iconRadius, iconRadius, Path.Direction.CW)
+                if (bitmap != null) {
+                    val saved = canvas.save()
+                    runCatching {
+                        canvas.clipPath(clipPath)
+                        canvas.drawBitmap(bitmap, null, iconRect, iconPaint)
+                    }
+                    if (saved >= 0) canvas.restoreToCount(saved)
+                } else {
+                    canvas.drawRoundRect(iconRect, iconRadius, iconRadius, placeholderPaint)
                 }
-                if (saved >= 0) canvas.restoreToCount(saved)
-            } else {
-                canvas.drawRoundRect(iconRect, iconRadius, iconRadius, placeholderPaint)
+            } else if (showPlus && slot == appCount) {
+                canvas.drawRoundRect(iconRect, iconRadius, iconRadius, plusFillPaint)
+                val cx = iconRect.centerX()
+                val cy = iconRect.centerY()
+                val arm = iconSize * 0.22f
+                canvas.drawLine(cx - arm, cy, cx + arm, cy, plusStrokePaint)
+                canvas.drawLine(cx, cy - arm, cx, cy + arm, plusStrokePaint)
             }
-            top += iconSize + iconGap
         }
+        canvas.restoreToCount(clip)
+
+        // Scroll indicator when more slots exist than fit.
+        if (maxScroll > 0f) {
+            val trackLeft = panelRect.right - 3.4f * density
+            val trackTop = verticalPadding
+            val trackBottom = height - verticalPadding
+            val trackHeight = trackBottom - trackTop
+            val ratio = viewportHeight() / contentHeight()
+            val thumbHeight = (trackHeight * ratio).coerceAtLeast(18f * density)
+            val thumbTop = trackTop + (trackHeight - thumbHeight) * (scrollY / maxScroll)
+            canvas.drawRoundRect(trackLeft, trackTop, trackLeft + 2f * density, trackBottom, 1f * density, 1f * density, scrollTrackPaint)
+            canvas.drawRoundRect(trackLeft, thumbTop, trackLeft + 2f * density, thumbTop + thumbHeight, 1f * density, 1f * density, scrollThumbPaint)
+        }
+
+        canvas.drawRoundRect(panelRect, radius, radius, borderPaint)
+    }
+
+    private fun slotAt(y: Float): Int {
+        val contentY = y + scrollY - verticalPadding
+        if (contentY < 0f) return -1
+        val index = (contentY / step).toInt()
+        if (index !in 0 until slotCount) return -1
+        // Taps in the gap between icons do nothing.
+        val within = contentY - index * step
+        return if (within in 0f..iconSize) index else -1
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> return true
+            MotionEvent.ACTION_DOWN -> {
+                downY = event.y
+                lastY = event.y
+                downScroll = scrollY
+                dragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val total = downY - event.y
+                if (!dragging && kotlin.math.abs(total) > touchSlop) dragging = true
+                if (dragging) {
+                    scrollY = (downScroll + total).coerceIn(0f, maxScroll)
+                    invalidate()
+                }
+                lastY = event.y
+                return true
+            }
             MotionEvent.ACTION_UP -> {
-                val step = iconSize + iconGap
-                if (iconCount > 0 && step > 0f) {
-                    val start = contentTop()
-                    val total = iconCount * iconSize + (iconCount - 1) * iconGap
-                    if (event.y in start..(start + total)) {
-                        val index = ((event.y - start) / step).toInt().coerceIn(0, iconCount - 1)
-                        onSelect(index)
+                if (!dragging) {
+                    val slot = slotAt(event.y)
+                    if (slot in 0 until appCount) {
+                        onSelect(slot)
+                    } else if (showPlus && slot == appCount) {
+                        onPlus()
                     }
                 }
                 performClick()

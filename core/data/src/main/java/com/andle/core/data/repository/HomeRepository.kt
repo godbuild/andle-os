@@ -67,27 +67,59 @@ class HomeRepository @Inject constructor(
         )
     }.distinctUntilChanged()
 
-    suspend fun ensureInitialLayout(apps: List<InstalledApp>) {
+    /**
+     * Default home screen structure for a fresh install:
+     *
+     * - Page 1: Main home screen (Smart Stack, the two primary widgets, suggestions and any
+     *   widgets the user adds later) — the page itself starts with no app icons.
+     * - Page 2 and Page 3: application pages.
+     * - Further pages are created on demand when an application page is full, and the App
+     *   Library always follows the last page in the Home pager.
+     *
+     * Existing layouts are never touched: seeding only happens while no page exists.
+     */
+    suspend fun ensureInitialLayout(apps: List<InstalledApp>, columns: Int = 4, rows: Int = 5) {
         database.withTransaction {
             if (homeDao.pageCount() > 0) return@withTransaction
-            val pageId = homeDao.insertPage(HomePageEntity(pageIndex = 0))
-            val candidates = apps.filter { !it.isSystem }.ifEmpty { apps }
-                .sortedBy { it.label.lowercase() }
-                .take(20)
-            homeDao.insertItems(
-                candidates.mapIndexed { index, app ->
-                    HomeItemEntity(
-                        pageId = pageId,
-                        type = HomeItemType.APP.name,
-                        refId = app.appKey,
-                        position = index,
+            val pageIds = (0..DEFAULT_APP_PAGES).map { index -> homeDao.insertPage(HomePageEntity(pageIndex = index)) }
+            val candidates = apps.filter { !it.isSystem }.sortedBy { it.label.lowercase() }
+                .ifEmpty { apps.sortedBy { it.label.lowercase() } }
+            val capacity = (columns.coerceIn(3, 6) * rows.coerceIn(4, 7)).coerceAtLeast(12)
+            var offset = 0
+            for (pageIndex in 1..DEFAULT_APP_PAGES) {
+                val slice = candidates.drop(offset).take(capacity)
+                offset += slice.size
+                if (slice.isNotEmpty()) {
+                    homeDao.insertItems(
+                        slice.mapIndexed { position, app ->
+                            HomeItemEntity(
+                                pageId = pageIds[pageIndex],
+                                type = HomeItemType.APP.name,
+                                refId = app.appKey,
+                                position = position,
+                            )
+                        },
                     )
-                },
-            )
+                }
+            }
+            var nextIndex = DEFAULT_APP_PAGES + 1
+            while (offset < candidates.size) {
+                val slice = candidates.drop(offset).take(capacity)
+                offset += slice.size
+                val pageId = homeDao.insertPage(HomePageEntity(pageIndex = nextIndex++))
+                homeDao.insertItems(
+                    slice.mapIndexed { position, app ->
+                        HomeItemEntity(
+                            pageId = pageId,
+                            type = HomeItemType.APP.name,
+                            refId = app.appKey,
+                            position = position,
+                        )
+                    },
+                )
+            }
             if (dockDao.count() == 0) {
-                val dockApps = apps.filter { !it.isSystem }.ifEmpty { apps }
-                    .sortedBy { it.label.lowercase() }
-                    .take(4)
+                val dockApps = candidates.take(4)
                 dockDao.insertAll(
                     dockApps.mapIndexed { index, app ->
                         DockShortcutEntity(position = index, appKey = app.appKey)
@@ -95,6 +127,11 @@ class HomeRepository @Inject constructor(
                 )
             }
         }
+    }
+
+    private companion object {
+        /** Pages 2 and 3 are the default application pages; Page 1 is the Main home screen. */
+        const val DEFAULT_APP_PAGES = 2
     }
 
     suspend fun addPage(): Long = database.withTransaction {

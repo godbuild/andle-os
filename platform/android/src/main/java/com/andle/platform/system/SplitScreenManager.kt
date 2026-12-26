@@ -18,7 +18,7 @@ import javax.inject.Singleton
 
 enum class SplitSupport { SUPPORTED, DEVICE_UNSUPPORTED, APP_UNSUPPORTED }
 
-data class SplitCapability(val support: SplitSupport, val message: String) {
+data class SplitCapability(val support: SplitSupport, val message: String, val detail: String = "") {
     val isSupported: Boolean get() = support == SplitSupport.SUPPORTED
 }
 
@@ -44,12 +44,21 @@ class SplitScreenManager @Inject constructor(
 ) {
     private val appContext = context.applicationContext
 
+    /** True when Android offers split-screen on this device (low-RAM devices disable it). */
+    fun deviceSupportsSplit(): Boolean =
+        appContext.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true
+
+    /** True when the app's manifest allows multi-window (assumed true when Android 16 hides the flag). */
+    fun appSupportsMultiWindow(appKey: String): Boolean =
+        activityInfo(appKey)?.let { supportsMultiWindow(it) } ?: true
+
     fun capability(appKeyA: String, appKeyB: String): SplitCapability {
         val activityManager = appContext.getSystemService(ActivityManager::class.java)
         if (activityManager?.isLowRamDevice == true) {
             return SplitCapability(
                 support = SplitSupport.DEVICE_UNSUPPORTED,
-                message = "This device is a low-RAM device, so Android does not offer split-screen here.",
+                message = NOT_SUPPORTED_BY_DEVICE,
+                detail = "This is a low-RAM device, so Android does not offer split-screen here.",
             )
         }
         if (appKeyA == appKeyB) {
@@ -64,7 +73,8 @@ class SplitScreenManager @Inject constructor(
                 val label = appRepository.appLabel(key.appKeyPackage)
                 return SplitCapability(
                     support = SplitSupport.APP_UNSUPPORTED,
-                    message = "$label is not declared to support multi-window, so Android would open it full screen. Pick another app or open them normally.",
+                    message = NOT_SUPPORTED_BY_DEVICE,
+                    detail = "$label does not support multi-window, so Android would open it full screen. Pick another app or open them normally.",
                 )
             }
         }

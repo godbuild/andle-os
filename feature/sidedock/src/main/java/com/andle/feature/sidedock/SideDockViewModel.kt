@@ -134,32 +134,32 @@ class SideDockViewModel @Inject constructor(
     }
 
     fun addShortcut(appKey: String) {
-        updateShortcuts { list -> if (appKey !in list && list.size < MAX_SHORTCUTS) list.add(appKey) }
+        val current = decodeShortcutList(prefs.value.sideDockShortcuts)
+        val updated = com.andle.core.common.sidedock.SideDockRules.addApp(current, appKey)
+        if (updated == null) {
+            message.value = if (current.size >= com.andle.core.common.sidedock.SideDockRules.MAX_APPS) {
+                "The Side Dock holds up to ${com.andle.core.common.sidedock.SideDockRules.MAX_APPS} apps. Remove one first."
+            } else {
+                "That app is already in the Side Dock."
+            }
+            return
+        }
+        persist(updated)
     }
 
     fun removeShortcut(appKey: String) {
-        updateShortcuts { list -> list.remove(appKey) }
+        val current = decodeShortcutList(prefs.value.sideDockShortcuts)
+        persist(com.andle.core.common.sidedock.SideDockRules.removeApp(current, appKey))
     }
 
     fun moveShortcut(index: Int, delta: Int) {
-        updateShortcuts { list ->
-            val target = index + delta
-            if (index in list.indices && target in list.indices) {
-                val item = list.removeAt(index)
-                list.add(target, item)
-            }
-        }
+        val current = decodeShortcutList(prefs.value.sideDockShortcuts)
+        persist(com.andle.core.common.sidedock.SideDockRules.moveApp(current, index, index + delta))
     }
 
-    private fun updateShortcuts(transform: (MutableList<String>) -> Unit) {
-        val current = decodeShortcutList(prefs.value.sideDockShortcuts).toMutableList()
-        transform(current)
+    private fun persist(keys: List<String>) {
         viewModelScope.launch {
-            preferencesRepository.setSideDockShortcuts(encodeShortcutList(current.distinct()))
+            preferencesRepository.setSideDockShortcuts(encodeShortcutList(keys.distinct()))
         }
-    }
-
-    private companion object {
-        const val MAX_SHORTCUTS = 8
     }
 }

@@ -129,7 +129,7 @@ class AppRepository @Inject constructor(
         }.getOrDefault(false)
     }
 
-    /** Opens a package's launcher activity, used for notifications the Dynamic Port shows. */
+    /** Opens a package's launcher activity, used for notifications the Dynamic Bar shows. */
     fun launchPackage(packageName: String): Boolean {
         val intent = packageManager.getLaunchIntentForPackage(packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: return false
@@ -180,6 +180,9 @@ class AppRepository @Inject constructor(
         val activity = appKey.appKeyActivity
         return loadIcon(pkg, activity, sizePx)
     }
+
+    /** App icon for a package (used by the Dynamic Bar for notification activity). */
+    fun iconForPackage(packageName: String, sizePx: Int): ImageBitmap? = loadIcon(packageName, "", sizePx)
 
     fun loadIcon(packageName: String, activityName: String, sizePx: Int): ImageBitmap? {
         val target = max(sizePx, 1)

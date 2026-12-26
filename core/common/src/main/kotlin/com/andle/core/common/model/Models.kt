@@ -65,14 +65,26 @@ enum class ClockStyle { STACKED, INLINE;
     }
 }
 
-enum class WidgetRotation { OFF, MINUTES_15, MINUTES_30, HOURLY;
+enum class WidgetRotation { OFF, MINUTES_5, MINUTES_15, MINUTES_30, HOURLY;
     companion object {
-        fun fromKey(key: String): WidgetRotation = entries.firstOrNull { it.name == key } ?: MINUTES_30
+        fun fromKey(key: String): WidgetRotation = entries.firstOrNull { it.name == key } ?: MINUTES_15
+
+        /** Rotation choices in the order they are offered; five minutes comes before fifteen. */
+        val selectable: List<WidgetRotation> = listOf(OFF, MINUTES_5, MINUTES_15, MINUTES_30, HOURLY)
+    }
+
+    fun label(): String = when (this) {
+        OFF -> "Off"
+        MINUTES_5 -> "5 min"
+        MINUTES_15 -> "15 min"
+        MINUTES_30 -> "30 min"
+        HOURLY -> "Hourly"
     }
 
     val intervalSeconds: Int
         get() = when (this) {
             OFF -> 0
+            MINUTES_5 -> 5 * 60
             MINUTES_15 -> 15 * 60
             MINUTES_30 -> 30 * 60
             HOURLY -> 60 * 60

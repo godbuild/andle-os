@@ -127,6 +127,7 @@ class HomeViewModelTest {
         widgetHostManager = widgetHostManager,
         notificationRepository = notificationRepository,
         splitScreenManager = splitScreenManager,
+        wallpaperController = mockk(relaxed = true),
     )
 
     @Test

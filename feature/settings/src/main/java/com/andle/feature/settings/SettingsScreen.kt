@@ -61,18 +61,27 @@ import com.andle.core.designsystem.theme.AndleTheme
 import kotlinx.coroutines.delay
 
 enum class SettingsSection(val title: String, val subtitle: String, val icon: ImageVector) {
-    APPEARANCE("Appearance & Themes", "Theme, accent, fonts, icon packs, transparency", AndleIcons.Palette),
-    HOME("Home Screen & Icons", "Icon size, grid, spacing, labels, dock, pages", AndleIcons.Grid),
-    WIDGETS("Widgets & Smart Stack", "Smart Stack cards, rotation, weather", AndleIcons.Widgets),
-    SIDE_DOCK("Side Dock", "Floating handle, placement, shortcuts", AndleIcons.Sidebar),
-    DYNAMIC_PORT("Dynamic Port", "Live activities pill: calls, media, charging, timers", AndleIcons.Island),
-    STATUS_BAR("Status Bar", "Clock style, battery, notifications and Control Centre buttons", AndleIcons.StatusBar),
-    NAVIGATION("Gestures & Navigation", "On-Home gestures; Android owns system navigation", AndleIcons.Navigation),
-    NOTIFICATIONS("Notification Centre & Control Centre", "Grouping, history, access, controls", AndleIcons.Bell),
-    APP_LIBRARY("App Library & Search", "Suggestions, recents, categories", AndleIcons.Library),
+    HOME("Home screen", "Pages, layout, live preview and editing", AndleIcons.Grid),
+    ICONS("Application icons", "Icon size, grid, spacing, labels and icon packs", AndleIcons.Widgets),
+    WIDGETS("Widgets", "Real widget hosting, placement and resizing", AndleIcons.Controls),
+    SMART_STACK("Smart Stack", "Cards, order and automatic rotation", AndleIcons.Widgets),
+    BOTTOM_DOCK("Bottom Dock", "Dock shortcuts and arrangement", AndleIcons.Folder),
+    SIDE_DOCK("Side Dock", "Floating dock with up to 14 apps", AndleIcons.Sidebar),
+    DYNAMIC_BAR("Dynamic Bar", "Camera-cutout activities: hotspot, notifications, music, charging", AndleIcons.Island),
+    WALLPAPER("Wallpaper", "Built-in and custom wallpapers, depth effect", AndleIcons.Sun),
+    APPEARANCE("Themes", "Palette, mode, fonts, transparency, saved themes", AndleIcons.Palette),
+    STATUS_BAR("Status Bar", "Clock style, battery percentage, visibility", AndleIcons.StatusBar),
+    NAVIGATION("Gesture and Navigation", "Conceal gesture, on-Home gestures, system navigation", AndleIcons.Navigation),
+    CONCEAL("Conceal", "Encrypted private vault", AndleIcons.Lock),
+    SPLIT_SCREEN("Split Screen", "Device capability and side-by-side apps", AndleIcons.Controls),
+    FLOATING_WINDOWS("Floating Windows", "Freeform windows and picture-in-picture support", AndleIcons.Widgets),
+    APP_LIBRARY("App Library", "Suggestions, recents, categories and search", AndleIcons.Library),
     PRIVACY("Privacy & Permissions", "Permission status, explanations, controls", AndleIcons.Shield),
     BACKUP("Backup & Restore", "Export and import your configuration", AndleIcons.Database),
-    ABOUT("About Andle OS", "Version, build, help, feedback", Icons.Rounded.Info),
+    SETUP("Setup Assistant", "Replay the guided tour without resetting anything", AndleIcons.Refresh),
+    FEEDBACK("Feedback", "Tell Dbuili Technologies what you think", AndleIcons.Bell),
+    UPDATES("Updates", "Check for new Andle OS releases on GitHub", AndleIcons.Refresh),
+    ABOUT("About Andle OS", "Version, build and credits", Icons.Rounded.Info),
 }
 
 private data class SearchEntry(val label: String, val section: SettingsSection)
@@ -84,31 +93,32 @@ private val searchIndex: List<SearchEntry> = listOf(
     SearchEntry("Font style", SettingsSection.APPEARANCE),
     SearchEntry("Transparency", SettingsSection.APPEARANCE),
     SearchEntry("Reduce motion, animations", SettingsSection.APPEARANCE),
-    SearchEntry("Icon pack", SettingsSection.APPEARANCE),
     SearchEntry("Saved themes", SettingsSection.APPEARANCE),
-    SearchEntry("Icon size", SettingsSection.HOME),
-    SearchEntry("Grid columns", SettingsSection.HOME),
-    SearchEntry("Rows per page", SettingsSection.HOME),
-    SearchEntry("Horizontal spacing, vertical spacing", SettingsSection.HOME),
-    SearchEntry("Icon labels", SettingsSection.HOME),
-    SearchEntry("Folder style", SettingsSection.HOME),
-    SearchEntry("Dock shortcuts", SettingsSection.HOME),
-    SearchEntry("Home pages", SettingsSection.HOME),
-    SearchEntry("Smart Stack cards and rotation", SettingsSection.WIDGETS),
-    SearchEntry("Weather city", SettingsSection.WIDGETS),
+    SearchEntry("Icon pack", SettingsSection.ICONS),
+    SearchEntry("Icon size", SettingsSection.ICONS),
+    SearchEntry("Grid columns", SettingsSection.ICONS),
+    SearchEntry("Rows per page", SettingsSection.ICONS),
+    SearchEntry("Horizontal spacing, vertical spacing", SettingsSection.ICONS),
+    SearchEntry("Icon labels", SettingsSection.ICONS),
+    SearchEntry("Folder style", SettingsSection.ICONS),
+    SearchEntry("Dock shortcuts, bottom dock", SettingsSection.BOTTOM_DOCK),
+    SearchEntry("Home pages, home screen arrangement", SettingsSection.HOME),
+    SearchEntry("Widget placement, resize widget", SettingsSection.WIDGETS),
+    SearchEntry("Smart Stack cards, rotation, 5 minutes, 15 minutes", SettingsSection.SMART_STACK),
+    SearchEntry("Weather city, weather provider, current location", SettingsSection.WIDGETS),
     SearchEntry("Suggestions row", SettingsSection.WIDGETS),
-    SearchEntry("Side dock position, opacity, handle", SettingsSection.SIDE_DOCK),
-    SearchEntry("Dynamic Port, live activities, calls, media, charging", SettingsSection.DYNAMIC_PORT),
-    SearchEntry("Dynamic Port timer, stopwatch, hotspot, navigation", SettingsSection.DYNAMIC_PORT),
+    SearchEntry("Side dock position, opacity, handle, 14 apps", SettingsSection.SIDE_DOCK),
+    SearchEntry("Dynamic Bar, camera cutout, hotspot, notifications, music, charging", SettingsSection.DYNAMIC_BAR),
+    SearchEntry("Wallpaper, custom photo, depth effect", SettingsSection.WALLPAPER),
     SearchEntry("Battery percentage, low battery, power saving", SettingsSection.STATUS_BAR),
     SearchEntry("Clock style", SettingsSection.STATUS_BAR),
     SearchEntry("Show status bar", SettingsSection.STATUS_BAR),
-    SearchEntry("Gestures, swipe up, swipe down", SettingsSection.NAVIGATION),
-    SearchEntry("System navigation", SettingsSection.NAVIGATION),
-    SearchEntry("Notification access", SettingsSection.NOTIFICATIONS),
-    SearchEntry("Notification grouping and history", SettingsSection.NOTIFICATIONS),
-    SearchEntry("Notification Centre, swipe to dismiss, clear all", SettingsSection.NOTIFICATIONS),
-    SearchEntry("Control Centre, brightness, volume, Wi-Fi, Bluetooth", SettingsSection.NOTIFICATIONS),
+    SearchEntry("Gestures, swipe up, two-finger swipe, Conceal gesture", SettingsSection.NAVIGATION),
+    SearchEntry("System navigation, back gesture", SettingsSection.NAVIGATION),
+    SearchEntry("Conceal, vault, encrypted, PIN, pattern, intruder selfie", SettingsSection.CONCEAL),
+    SearchEntry("Recovery question, intruder selfie, hidden files", SettingsSection.CONCEAL),
+    SearchEntry("Split screen, multi-window", SettingsSection.SPLIT_SCREEN),
+    SearchEntry("Floating windows, freeform", SettingsSection.FLOATING_WINDOWS),
     SearchEntry("Suggestions, recent apps", SettingsSection.APP_LIBRARY),
     SearchEntry("Search app package names", SettingsSection.APP_LIBRARY),
     SearchEntry("Usage access", SettingsSection.APP_LIBRARY),
@@ -117,7 +127,10 @@ private val searchIndex: List<SearchEntry> = listOf(
     SearchEntry("Default launcher", SettingsSection.PRIVACY),
     SearchEntry("Overlay permission", SettingsSection.PRIVACY),
     SearchEntry("Export backup, import backup", SettingsSection.BACKUP),
-    SearchEntry("Version, build number, help, feedback", SettingsSection.ABOUT),
+    SearchEntry("Setup assistant, replay", SettingsSection.SETUP),
+    SearchEntry("Feedback, email, andle@gmail.com", SettingsSection.FEEDBACK),
+    SearchEntry("Updates, GitHub releases", SettingsSection.UPDATES),
+    SearchEntry("About, made in Nigeria, Dbuili Technologies", SettingsSection.ABOUT),
 )
 
 @Composable
@@ -127,6 +140,7 @@ fun SettingsScreen(
     onOpenSection: (SettingsSection) -> Unit,
     onOpenSetup: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenConceal: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -148,6 +162,13 @@ fun SettingsScreen(
         }
     }
 
+    // Replaying the Setup Assistant only rewinds the tour to its first step. Nothing is reset:
+    // settings, home layouts, dock contents and Conceal stay untouched.
+    val replaySetup: () -> Unit = {
+        viewModel.startSetupTour()
+        onOpenSetup()
+    }
+
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val section = sectionName?.let { name -> SettingsSection.entries.firstOrNull { it.name == name } }
         if (section == null) {
@@ -156,7 +177,7 @@ fun SettingsScreen(
                 message = message,
                 onBack = onBack,
                 onOpenSection = onOpenSection,
-                onOpenSetup = onOpenSetup,
+                onOpenSetup = replaySetup,
             )
         } else {
             SettingsDetail(
@@ -165,7 +186,8 @@ fun SettingsScreen(
                 message = message,
                 viewModel = viewModel,
                 onBack = onBack,
-                onOpenSetup = onOpenSetup,
+                onOpenSetup = replaySetup,
+                onOpenConceal = onOpenConceal,
             )
         }
     }
@@ -411,6 +433,7 @@ private fun SettingsDetail(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onOpenSetup: () -> Unit,
+    onOpenConceal: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         AndleTopBar(title = section.title, onBack = onBack)
@@ -423,17 +446,26 @@ private fun SettingsDetail(
         ) {
             message?.let { text -> AndleInfoNote(text = text) }
             when (section) {
-                SettingsSection.APPEARANCE -> AppearanceSection(state, viewModel)
                 SettingsSection.HOME -> HomeSection(state, viewModel)
+                SettingsSection.ICONS -> IconsSection(state, viewModel)
                 SettingsSection.WIDGETS -> WidgetsSection(state, viewModel)
+                SettingsSection.SMART_STACK -> SmartStackSection(state, viewModel)
+                SettingsSection.BOTTOM_DOCK -> BottomDockSection(state, viewModel)
                 SettingsSection.SIDE_DOCK -> com.andle.feature.sidedock.SideDockSettingsSection()
-                SettingsSection.DYNAMIC_PORT -> DynamicPortSection(state, viewModel)
+                SettingsSection.DYNAMIC_BAR -> DynamicBarSettingsSection()
+                SettingsSection.WALLPAPER -> WallpaperSection()
+                SettingsSection.APPEARANCE -> AppearanceSection(state, viewModel)
                 SettingsSection.STATUS_BAR -> StatusBarSection(state, viewModel)
-                SettingsSection.NAVIGATION -> NavigationSection(state, viewModel)
-                SettingsSection.NOTIFICATIONS -> NotificationsSection(state, viewModel)
+                SettingsSection.NAVIGATION -> NavigationSection(state, viewModel, onOpenConceal)
+                SettingsSection.CONCEAL -> ConcealSettingsSection(onOpenConceal)
+                SettingsSection.SPLIT_SCREEN -> SplitScreenSettingsSection()
+                SettingsSection.FLOATING_WINDOWS -> FloatingWindowsSection()
                 SettingsSection.APP_LIBRARY -> AppLibrarySection(state, viewModel)
                 SettingsSection.PRIVACY -> PrivacySection(state, viewModel)
                 SettingsSection.BACKUP -> BackupSection(state, viewModel)
+                SettingsSection.SETUP -> SetupAssistantSection(onOpenSetup)
+                SettingsSection.FEEDBACK -> FeedbackSection()
+                SettingsSection.UPDATES -> UpdatesSection()
                 SettingsSection.ABOUT -> AboutSection(state, viewModel, onOpenSetup)
             }
             Spacer(Modifier.height(28.dp))

@@ -39,7 +39,6 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":platform:android"))
     implementation(project(":feature:widgets"))
-    implementation(project(":feature:notifications"))
     implementation(project(":feature:applibrary"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

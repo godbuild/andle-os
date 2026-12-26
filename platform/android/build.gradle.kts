@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.mlkit.segmentation.selfie)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

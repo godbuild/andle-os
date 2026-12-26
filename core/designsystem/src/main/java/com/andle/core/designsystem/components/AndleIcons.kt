@@ -469,6 +469,33 @@ object AndleIcons {
         }
     }
 
+    val Lock: ImageVector = buildIcon("Lock") {
+        stroke(2.2f) {
+            moveTo(7.5f, 10.5f)
+            lineTo(7.5f, 8f)
+            arcToRelative(4.5f, 4.5f, 0f, true, true, 9f, 0f)
+            lineTo(16.5f, 10.5f)
+        }
+        fill {
+            rect(5f, 10.5f, 19f, 20f)
+        }
+        stroke(2.2f) {
+            moveTo(12f, 13.8f)
+            lineTo(12f, 17f)
+        }
+    }
+
+    val Music: ImageVector = buildIcon("Music") {
+        fill {
+            circle(8f, 17.4f, 2.6f)
+            rect(9.8f, 5.4f, 11.6f, 17.4f)
+            rect(9.8f, 5.4f, 19.2f, 7.4f)
+            circle(15.4f, 15.2f, 2.6f)
+            rect(17.2f, 3.4f, 19f, 15.2f)
+            rect(17.2f, 3.4f, 19.2f, 5.4f)
+        }
+    }
+
     val Pause: ImageVector = buildIcon("Pause") {
         fill {
             rect(6.5f, 5f, 10.5f, 19f)
