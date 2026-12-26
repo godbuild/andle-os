@@ -33,8 +33,8 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 - **Overlay** (`DynamicBarOverlayService`): the bar's hit rectangle is now computed whenever the view is sized/drawn (it was only set inside `onDraw`, so the first touch could miss), and expanding requests a layout pass so the card window always grows.
 - **In-app fallback** (no overlay permission): Android's status-bar window sits above every app window in the status-bar band and consumes taps there, which is why tapping the capsule did nothing. The in-app bar now also accepts taps on an invisible band directly beneath the status bar, centred on the capsule, and the expanded card is laid out with its own width (it used to be squeezed to the width of the bar).
 
-### 0.4 Categories replaces the App Library
-- The App Library is gone from the interface, settings, navigation, onboarding, README and website. The destination after the last app page is **Categories**: it lists every non-empty category as a card with its app count and a preview of its icons, opens a category to show all of its apps, searches any visible app by name (and package name when enabled), keeps the recently-used row, and still allows correcting an app's category by long-pressing it. The Gradle module is now `:feature:categories`.
+### 0.4 Categories replaces the old library page
+- The old library section is gone from the interface, settings, navigation, onboarding, README and website; the section is called **Categories** everywhere. The destination after the last app page lists every non-empty category as a card with its app count and a preview of its icons, opens a category to show all of its apps, searches any visible app by name (and package name when enabled), keeps the recently-used row, and still allows correcting an app's category by long-pressing it. The Gradle module is now `:feature:categories`.
 - Categories update automatically when apps are installed or removed, every app appears in exactly one category (Apps that fit nothing land in **Other**), and hidden apps are removed from every list.
 
 ### 0.5 Hide apps
@@ -112,7 +112,7 @@ It is a real installable Android application (Kotlin + Jetpack Compose + Materia
 - Categories swiped horizontally: **Pictures, Audio, Videos, Documents, Other**. Import through the Storage Access Framework (multiple files), encrypted previews (images inline; other types decrypted to app-private cache only), export after authentication, delete, storage totals.
 - Five wrong attempts require the recovery question; correct answers allow choosing a new PIN/pattern (the master key is re-wrapped, files stay intact); wrong recovery answers are throttled with an expanding lockout and only true/false is revealed. Changing the PIN/pattern and the recovery question is available after authentication in Conceal's settings.
 - **Intruder Selfie** (opt-in, asks CAMERA permission): after 3 failed attempts while the unlock screen is in the foreground, a front-camera photo is captured with Camera2, sealed with an Android Keystore AES key and shown only inside the unlocked vault (newest 20 kept). No background camera use.
-- Concealed files live in app-private storage (`allowBackup=false`) and never appear in the Categories, suggestions or anywhere else in Andle.
+- Concealed files live in app-private storage (`allowBackup=false`) and never appear in Categories, suggestions or anywhere else in Andle.
 
 ### 1.11 Split screen and floating windows
 - **Split Screen** setting: capability detection (low-RAM devices are excluded; each app's multi-window declaration is checked), pick two apps, ask Android with adjacent launch + launch bounds. Unsupported cases display exactly **"This is not supported by your device."**
@@ -212,7 +212,7 @@ platform/android/        Android integrations: app repository, notifications, Dy
                          weather providers + location, split screen, floating windows, overlays
 feature/home/            Home screen, Main header, pager (Main / app pages / Categories page),
                          edit dock, Dynamic Bar host, widget picker
-feature/categories/      Categories (category stacks, top search, recents, app actions)
+feature/categories/      Categories (category cards, open-category app list, search, recents, hide app, category corrections)
 feature/widgets/         Andle widgets and Smart Stack, hosted widget wrapper
 feature/sidedock/        Side Dock settings (14 apps, live preview)
 feature/conceal/         Conceal UI (activation, PIN/pattern, recovery, vault, settings)
